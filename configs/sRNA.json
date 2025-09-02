@@ -1,0 +1,31 @@
+{
+    "experiment_id": "srna_simulation",
+    "suffix_time": false,
+    "parca_options": {
+        "cpus": 4
+    },
+    "sim_data_path": null,
+    "fail_at_max_duration": true,
+    "generations": 1,
+    "n_init_sims": 1,
+    "single_daughters": true,
+    "emitter": "parquet",
+    "emitter_arg": {
+        "out_dir": "out/srna_simulation",
+        "threaded": false
+    },
+    "analysis_options": {
+        "single": {
+            "mass_fraction_summary": {}
+        },
+        "multiseed": {
+            "ecocyc_table": {
+                "ignore_first_n_gens": 0
+            },
+            "protein_counts_validation": {},
+            "subgenerational_expression_table": {
+                "ignore_first_n_gens": 0
+            }
+        }
+    }
+}
