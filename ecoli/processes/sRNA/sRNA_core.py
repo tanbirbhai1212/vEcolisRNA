@@ -1,4 +1,3 @@
-
 # Minimal, self-contained vEcoli-style Process for sRNA regulation
 
 # Ports (see TOPOLOGY mapping below):
@@ -10,7 +9,6 @@
 # Drop this file in: ecoli/processes/srna_core.py
 # Add to process_registry and include "ecoli-srna-core" in your config JSON.
 
-import numpy as np
 
 from vivarium.core.process import Process
 from ecoli.library.parameters import param_store
@@ -33,21 +31,25 @@ class SRNACore(Process):
     defaults = {
         # logic inputs expected on the 'signals' store
         "signal_keys": [
-            "ArcA~P",          # anaerobic repressor (ArcA-P)
-            "ArcB/ArcA",       # aerobiosis/anaerobiosis switch (for ArcZ rule)
-            "CRP_cAMP",        # carbon status
-            "RcsB",            # envelope/osmolarity
-            "OxyR",            # oxidative stress
-            "ppGpp",           # stringent response
-            "Low_temperature", # low-temp flag
-            "Hfq",             # RNA chaperone (cofactor)
-            "MqsA",            # optional rpoS transcription repressor
-            "PhoP",            # optional for MgrR
+            "ArcA~P",  # anaerobic repressor (ArcA-P)
+            "ArcB/ArcA",  # aerobiosis/anaerobiosis switch (for ArcZ rule)
+            "CRP_cAMP",  # carbon status
+            "RcsB",  # envelope/osmolarity
+            "OxyR",  # oxidative stress
+            "ppGpp",  # stringent response
+            "Low_temperature",  # low-temp flag
+            "Hfq",  # RNA chaperone (cofactor)
+            "MqsA",  # optional rpoS transcription repressor
+            "PhoP",  # optional for MgrR
         ],
         # multipliers for decay/protection when an edge is active
         "RNaseE_multiplier": param_store.get(("srna_core", "RNaseE_multiplier"), 5.0),
-        "RNaseIII_multiplier": param_store.get(("srna_core", "RNaseIII_multiplier"), 5.0),
-        "protection_multiplier": param_store.get(("srna_core", "protection_multiplier"), 0.5),
+        "RNaseIII_multiplier": param_store.get(
+            ("srna_core", "RNaseIII_multiplier"), 5.0
+        ),
+        "protection_multiplier": param_store.get(
+            ("srna_core", "protection_multiplier"), 0.5
+        ),
     }
 
     def __init__(self, parameters=None):
@@ -59,16 +61,24 @@ class SRNACore(Process):
         self.kIII = float(self.parameters["RNaseIII_multiplier"])
         self.kprot = float(self.parameters["protection_multiplier"])
 
-
         # rpoS translation gate requires Hfq + (ArcZ|DsrA|RprA) and NOT (OxyS|CyaR)
         # Example decay edges: MicA -| ompA, MgrR -| eptB; OxyS/CyaR -| rpoS (RNaseE)
-        self.srnas = ["ArcZ_sRNA", "DsrA_sRNA", "RprA_sRNA", "OxyS_sRNA", "CyaR_sRNA", "MgrR_sRNA", "MicA_sRNA"]
+        self.srnas = [
+            "ArcZ_sRNA",
+            "DsrA_sRNA",
+            "RprA_sRNA",
+            "OxyS_sRNA",
+            "CyaR_sRNA",
+            "MgrR_sRNA",
+            "MicA_sRNA",
+        ]
         self.decay_targets = ["rpoS", "ompA", "eptB"]
-
 
     def ports_schema(self):
         # signals: simple scalars (0/1 or continuous)
-        signals_schema = {k: {"_default": 0.0, "_updater": "set", "_emit": True} for k in self.sig}
+        signals_schema = {
+            k: {"_default": 0.0, "_updater": "set", "_emit": True} for k in self.sig
+        }
         # default basal Hfq = 1.0
         signals_schema["Hfq"] = {"_default": 1.0, "_updater": "set", "_emit": True}
 

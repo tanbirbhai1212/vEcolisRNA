@@ -62,5 +62,5 @@ trace-*
 # Virtual environment #
 #######################
 .venv/
-
+./scripts
 

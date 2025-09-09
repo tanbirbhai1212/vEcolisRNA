@@ -1,7 +1,5 @@
 import os
 from ecoli.library.sim_data import LoadSimData
-import numpy as np
-import pandas as pd
 
 # Load simulation data
 sim_data_default = "/Users/nayamatkhantanvir/Documents/code/vEcoli/out/test_installation/parca/kb/simData.cPickle"
@@ -16,7 +14,9 @@ else:
         sim_data = LoadSimData(sim_data_default).sim_data
 
         # Get bulk molecule IDs
-        bulk_molecule_ids = sim_data.internal_state.bulk_molecules.bulk_data["id"].tolist()
+        bulk_molecule_ids = sim_data.internal_state.bulk_molecules.bulk_data[
+            "id"
+        ].tolist()
         print(f"\nTotal number of bulk molecules: {len(bulk_molecule_ids)}")
 
         # Display the first 10 molecules
@@ -28,14 +28,16 @@ else:
         compartments = {}
         for molecule in bulk_molecule_ids:
             # Most molecules have compartment in square brackets at the end
-            if '[' in molecule and ']' in molecule:
-                compartment = molecule[molecule.rfind('[') + 1:molecule.rfind(']')]
+            if "[" in molecule and "]" in molecule:
+                compartment = molecule[molecule.rfind("[") + 1 : molecule.rfind("]")]
                 compartments[compartment] = compartments.get(compartment, 0) + 1
             else:
-                compartments['unknown'] = compartments.get('unknown', 0) + 1
+                compartments["unknown"] = compartments.get("unknown", 0) + 1
 
         print("\nMolecules by compartment:")
-        for compartment, count in sorted(compartments.items(), key=lambda x: x[1], reverse=True):
+        for compartment, count in sorted(
+            compartments.items(), key=lambda x: x[1], reverse=True
+        ):
             print(f"  {compartment}: {count} molecules")
 
         # Try to get RNA counts if available
@@ -60,7 +62,11 @@ else:
 
         # Check if there are unique molecules
         try:
-            unique_molecule_ids = sim_data.internal_state.unique_molecule.unique_molecule_masses["id"].tolist()
+            unique_molecule_ids = (
+                sim_data.internal_state.unique_molecule.unique_molecule_masses[
+                    "id"
+                ].tolist()
+            )
             print(f"\nTotal number of unique molecules: {len(unique_molecule_ids)}")
             print("\nFirst 10 unique molecules:")
             for i, molecule in enumerate(unique_molecule_ids[:10]):
@@ -71,28 +77,28 @@ else:
         # Create a simple distribution of molecule types
         print("\nAnalyzing molecule types...")
         types = {
-            'MONOMER': 0,
-            'RNA': 0,
-            'CPLX': 0,
-            'CPD': 0,  # Compound
-            'PD': 0,  # Product
-            'Other': 0
+            "MONOMER": 0,
+            "RNA": 0,
+            "CPLX": 0,
+            "CPD": 0,  # Compound
+            "PD": 0,  # Product
+            "Other": 0,
         }
 
         for molecule in bulk_molecule_ids:
-            base_name = molecule.split('[')[0] if '[' in molecule else molecule
-            if 'MONOMER' in base_name:
-                types['MONOMER'] += 1
-            elif 'RNA' in base_name:
-                types['RNA'] += 1
-            elif 'CPLX' in base_name:
-                types['CPLX'] += 1
-            elif base_name.startswith('CPD-'):
-                types['CPD'] += 1
-            elif base_name.startswith('PD'):
-                types['PD'] += 1
+            base_name = molecule.split("[")[0] if "[" in molecule else molecule
+            if "MONOMER" in base_name:
+                types["MONOMER"] += 1
+            elif "RNA" in base_name:
+                types["RNA"] += 1
+            elif "CPLX" in base_name:
+                types["CPLX"] += 1
+            elif base_name.startswith("CPD-"):
+                types["CPD"] += 1
+            elif base_name.startswith("PD"):
+                types["PD"] += 1
             else:
-                types['Other'] += 1
+                types["Other"] += 1
 
         print("\nMolecule types distribution:")
         for type_name, count in sorted(types.items(), key=lambda x: x[1], reverse=True):
@@ -101,4 +107,3 @@ else:
 
     except Exception as e:
         print(f"Error loading or processing simulation data: {e}")
-

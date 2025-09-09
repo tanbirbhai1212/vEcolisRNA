@@ -10,7 +10,6 @@ from ecoli.library.sim_data import LoadSimData
 
 from cycler import cycler
 
-
 # Query to select for bulk and time from the test_installation run
 conn = DuckDBPyConnection
 query_dict = {
@@ -20,9 +19,9 @@ query_dict = {
     "generation": 1,
 }
 
-# Query to select bulk and time columns only
-query = f"""
-    SELECT bulk, time FROM read_parquet("/Users/nayamatkhantanvir/Documents/code/vEcoli/out/test_installation/history/experiment_id=test_installation/variant=0/lineage_seed=0/generation=1/agent_id=0/400.pq")
+# Query to select unique and time columns from ALL parquet files
+query = """
+    SELECT Bulk, time FROM read_parquet("/Users/nayamatkhantanvir/Documents/code/vEcoli/out/test_installation/history/experiment_id=test_installation/variant=0/lineage_seed=0/generation=1/agent_id=*/*.pq")
     ORDER BY time
 """
 
@@ -60,21 +59,23 @@ COLORS = ["#%02x%02x%02x" % (color[0], color[1], color[2]) for color in COLORS_2
 # Let's try some common molecules that are likely to be in the simulation
 # Common metabolites and proteins in E. coli
 common_molecules = [
-    "ATP[c]",             # ATP in cytosol
-    "GTP[c]",             # GTP in cytosol
-    "ADP[c]",             # ADP in cytosol
-    "GDP[c]",             # GDP in cytosol
-    "WATER[c]",           # Water in cytosol
-    "PROTON[c]",          # Proton in cytosol
-    "GLN[c]",             # Glutamine in cytosol
-    "GLT[c]",             # Glutamate in cytosol
-    "CYS[c]",             # Cysteine in cytosol
-    "MET[c]",             # Methionine in cytosol
-    "ARG[c]",             # Arginine in cytosol
-    "L-LACTATE[c]",       # Lactate in cytosol
-    "PYRUVATE[c]",        # Pyruvate in cytosol
-    "OXYGEN-MOLECULE[c]", # Oxygen in cytosol
-    "CO-2[c]",            # Carbon dioxide in cytosol
+      # ATP in cytosol
+    "OXYS-RNA[c]",  # GTP in cytosol
+      # Cysteine in cytosol
+    "6S-RNA[c]",  # Methionine in cytosol
+      # Arginine in cytosol
+
+    "SPOT-MONOMER[c]",
+    "RNA0-141[c]",
+    "RPOS-MONOMER[c]",
+    "RPRA-RNA[c]",
+    "SRAJ-RNA[c]",
+    "RNA0-282[c]",
+    "TU0-14004[c]",
+    "CPLX0-3962[c]",
+    "CPLX0-3953[c]",
+
+
 ]
 
 # Check which molecules exist in our simulation
@@ -88,8 +89,8 @@ if not existing_molecules:
     # Let's get some molecules that do exist in the simulation
     print("Here are some molecules that exist in the simulation:")
     for i, mol in enumerate(bulk_molecule_ids[:20]):  # Show first 20 molecules
-        print(f"{i+1}. {mol}")
-    
+        print(f"{i + 1}. {mol}")
+
     # Let's select some of these for plotting
     # For example, take the first 8 molecules (adjust as needed)
     existing_molecules = bulk_molecule_ids[:8]
@@ -105,7 +106,7 @@ for molecule in existing_molecules:
         if molecule in bulk_molecule_ids:  # check if molecule exists in the simulation
             idx = bulk_molecule_ids.index(molecule)  # column index of the molecule in bulk
             trajectory = bulk_state_mtx[:, idx]  # extract timecourse for this molecule
-            
+
             if trajectory[0] != 0:  # Avoid division by zero
                 qs_df[molecule] = trajectory / trajectory[0]  # normalize to initial value
             else:

@@ -1,5 +1,4 @@
 import os
-from duckdb import DuckDBPyConnection
 import duckdb
 import numpy as np
 import pandas as pd
@@ -34,14 +33,14 @@ small_rna_list = [
     "G0-17102",
     "G0-17103",
     "EG31116",
-    "G0-17104"
+    "G0-17104",
 ]
 
 # Check which of these RNAs exist in the simulation
 small_rna_to_plot = []
 for rna_base in small_rna_list:
     # Try with different compartment tags
-    for compartment in ['c', 'p', 'e', 'n', 'i', 'o']:
+    for compartment in ["c", "p", "e", "n", "i", "o"]:
         rna_with_compartment = f"{rna_base}[{compartment}]"
         if rna_with_compartment in bulk_molecule_ids:
             small_rna_to_plot.append(rna_with_compartment)
@@ -55,7 +54,7 @@ for rna_base in small_rna_list:
 # If none found with compartment tags, try with RNA suffix
 if not small_rna_to_plot:
     for rna_base in small_rna_list:
-        for compartment in ['c', 'p', 'e', 'n', 'i', 'o']:
+        for compartment in ["c", "p", "e", "n", "i", "o"]:
             rna_with_compartment = f"{rna_base}_RNA[{compartment}]"
             if rna_with_compartment in bulk_molecule_ids:
                 small_rna_to_plot.append(rna_with_compartment)
@@ -66,7 +65,7 @@ if not small_rna_to_plot:
 if not small_rna_to_plot:
     print("No exact matches found, searching for partial matches...")
     for rna_base in small_rna_list:
-        pattern = rna_base.replace('-', '')  # Try without hyphens
+        pattern = rna_base.replace("-", "")  # Try without hyphens
         matches = [mol for mol in bulk_molecule_ids if pattern in mol]
         if matches:
             print(f"Found {len(matches)} partial matches for {rna_base}")
@@ -79,7 +78,7 @@ print(f"Selected {len(small_rna_to_plot)} small RNA molecules for plotting")
 # If we still don't have any RNAs to plot, use any RNA molecules found in the simulation
 if not small_rna_to_plot:
     print("No matches found for requested RNAs. Using available RNA molecules instead.")
-    rna_molecules = [mol for mol in bulk_molecule_ids if '_RNA' in mol]
+    rna_molecules = [mol for mol in bulk_molecule_ids if "_RNA" in mol]
     small_rna_to_plot = rna_molecules[:10]  # Take the first 10 RNA molecules
     print(f"Selected {len(small_rna_to_plot)} alternative RNA molecules for plotting")
 
@@ -140,8 +139,8 @@ plt.figure(figsize=(14, 8))
 for rna in small_rna_to_plot:
     if rna in rna_df.columns:
         # Get a short label for the plot legend
-        if '[' in rna:
-            label = rna.split('[')[0]
+        if "[" in rna:
+            label = rna.split("[")[0]
         else:
             label = rna
         plt.plot(rna_df["Time (min)"], rna_df[rna], label=label, linewidth=2)
@@ -149,7 +148,7 @@ for rna in small_rna_to_plot:
 plt.xlabel("Time (min)", fontsize=12)
 plt.ylabel("Normalized Abundance", fontsize=12)
 plt.title("Small RNA Dynamics (normalized to initial value)", fontsize=14)
-plt.grid(True, linestyle='--', alpha=0.7)
+plt.grid(True, linestyle="--", alpha=0.7)
 plt.legend(bbox_to_anchor=(1.05, 1), loc=2)
 plt.tight_layout()
 
@@ -162,8 +161,8 @@ plt.figure(figsize=(14, 8))
 for rna in small_rna_to_plot:
     if rna in bulk_molecule_ids:
         idx = bulk_molecule_ids.index(rna)
-        if '[' in rna:
-            label = rna.split('[')[0]
+        if "[" in rna:
+            label = rna.split("[")[0]
         else:
             label = rna
         plt.plot(rna_df["Time (min)"], bulk_state_mtx[:, idx], label=label, linewidth=2)
@@ -171,7 +170,7 @@ for rna in small_rna_to_plot:
 plt.xlabel("Time (min)", fontsize=12)
 plt.ylabel("Molecule Count", fontsize=12)
 plt.title("Small RNA Dynamics (absolute counts)", fontsize=14)
-plt.grid(True, linestyle='--', alpha=0.7)
+plt.grid(True, linestyle="--", alpha=0.7)
 plt.legend(bbox_to_anchor=(1.05, 1), loc=2)
 plt.tight_layout()
 
@@ -185,8 +184,8 @@ for rna in small_rna_to_plot:
     if rna in bulk_molecule_ids:
         idx = bulk_molecule_ids.index(rna)
         values = bulk_state_mtx[:, idx]
-        if '[' in rna:
-            label = rna.split('[')[0]
+        if "[" in rna:
+            label = rna.split("[")[0]
         else:
             label = rna
         # Add small value to avoid log(0)
@@ -195,8 +194,8 @@ for rna in small_rna_to_plot:
 plt.xlabel("Time (min)", fontsize=12)
 plt.ylabel("Molecule Count (log scale)", fontsize=12)
 plt.title("Small RNA Dynamics (log scale)", fontsize=14)
-plt.grid(True, linestyle='--', alpha=0.7)
-plt.yscale('log')
+plt.grid(True, linestyle="--", alpha=0.7)
+plt.yscale("log")
 plt.legend(bbox_to_anchor=(1.05, 1), loc=2)
 plt.tight_layout()
 
@@ -204,4 +203,6 @@ log_plot_path = os.path.join(plots_dir, "requested_RNA_dynamics_log_scale.png")
 plt.savefig(log_plot_path, dpi=300)
 print(f"Saved log-scale RNA plot to {log_plot_path}")
 
-print(f"\nCompleted plotting requested small RNA dynamics. Plot images are in: {plots_dir}")
+print(
+    f"\nCompleted plotting requested small RNA dynamics. Plot images are in: {plots_dir}"
+)

@@ -2,8 +2,7 @@ import duckdb
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
-from typing import Dict, Any, List, Set, Optional
-import json
+from typing import Dict, Any, List, Optional
 
 
 def load_srna_data_from_knowledge_base() -> Dict[str, Dict]:
@@ -18,13 +17,48 @@ def load_srna_data_from_knowledge_base() -> Dict[str, Dict]:
 
     # For now, using example sRNAs from E. coli
     srna_database = {
-        'SRAD-RNA': {'name': 'SraD', 'type': 'sRNA', 'length': 87, 'gene_id': 'EG11277'},
-        'SRAE-RNA': {'name': 'SraE', 'type': 'sRNA', 'length': 77, 'gene_id': 'EG11278'},
-        'SPOT42-RNA': {'name': 'Spot42', 'type': 'sRNA', 'length': 109, 'gene_id': 'EG11279'},
-        'DSRA-RNA': {'name': 'DsrA', 'type': 'sRNA', 'length': 87, 'gene_id': 'EG11280'},
-        'OXYS-RNA': {'name': 'OxyS', 'type': 'sRNA', 'length': 109, 'gene_id': 'EG11281'},
-        'RNAse-P-RNA': {'name': 'RNase P', 'type': 'sRNA', 'length': 377, 'gene_id': 'EG11282'},
-        'FMNRIBOSWITCH-RNA': {'name': 'FMN riboswitch', 'type': 'sRNA', 'length': 155, 'gene_id': 'EG11283'},
+        "SRAD-RNA": {
+            "name": "SraD",
+            "type": "sRNA",
+            "length": 87,
+            "gene_id": "EG11277",
+        },
+        "SRAE-RNA": {
+            "name": "SraE",
+            "type": "sRNA",
+            "length": 77,
+            "gene_id": "EG11278",
+        },
+        "SPOT42-RNA": {
+            "name": "Spot42",
+            "type": "sRNA",
+            "length": 109,
+            "gene_id": "EG11279",
+        },
+        "DSRA-RNA": {
+            "name": "DsrA",
+            "type": "sRNA",
+            "length": 87,
+            "gene_id": "EG11280",
+        },
+        "OXYS-RNA": {
+            "name": "OxyS",
+            "type": "sRNA",
+            "length": 109,
+            "gene_id": "EG11281",
+        },
+        "RNAse-P-RNA": {
+            "name": "RNase P",
+            "type": "sRNA",
+            "length": 377,
+            "gene_id": "EG11282",
+        },
+        "FMNRIBOSWITCH-RNA": {
+            "name": "FMN riboswitch",
+            "type": "sRNA",
+            "length": 155,
+            "gene_id": "EG11283",
+        },
         # Add more sRNAs as needed
     }
     return srna_database
@@ -39,13 +73,13 @@ def extract_srna_mapping_from_simulation() -> Dict[str, int]:
     # It should map sRNA EcoCyc IDs to indices in the sRNA count arrays
 
     srna_mapping = {
-        'SRAD-RNA': 0,
-        'SRAE-RNA': 1,
-        'SPOT42-RNA': 2,
-        'DSRA-RNA': 3,
-        'OXYS-RNA': 4,
-        'RNAse-P-RNA': 5,
-        'FMNRIBOSWITCH-RNA': 6,
+        "SRAD-RNA": 0,
+        "SRAE-RNA": 1,
+        "SPOT42-RNA": 2,
+        "DSRA-RNA": 3,
+        "OXYS-RNA": 4,
+        "RNAse-P-RNA": 5,
+        "FMNRIBOSWITCH-RNA": 6,
         # Add more mappings based on your simulation
     }
     return srna_mapping
@@ -58,14 +92,14 @@ def find_srna_columns(df: pd.DataFrame) -> List[str]:
     srna_columns = []
 
     # Look for sRNA-specific columns
-    patterns = ['srna', 'small_rna', 'misc_rna', 'regulatory_rna']
+    patterns = ["srna", "small_rna", "misc_rna", "regulatory_rna"]
 
     for col in df.columns:
         if any(pattern in col.lower() for pattern in patterns):
             srna_columns.append(col)
 
     # Also check in general RNA columns
-    rna_patterns = ['rna_counts', 'rna_mass']
+    rna_patterns = ["rna_counts", "rna_mass"]
     for col in df.columns:
         if any(pattern in col.lower() for pattern in rna_patterns):
             srna_columns.append(col)
@@ -108,7 +142,7 @@ def get_srna_count_by_id(df: pd.DataFrame, srna_id: str) -> Optional[np.ndarray]
         srna_counts = []
         for _, row in df.iterrows():
             cell_data = row[column_name]
-            if hasattr(cell_data, '__len__') and not isinstance(cell_data, str):
+            if hasattr(cell_data, "__len__") and not isinstance(cell_data, str):
                 if srna_index < len(cell_data):
                     srna_counts.append(cell_data[srna_index])
                 else:
@@ -151,11 +185,11 @@ def plot_all_srnas_overview(df: pd.DataFrame):
     """
     available_srnas = analyze_all_srnas(df)
 
-    if not available_srnas or 'time' not in df.columns:
+    if not available_srnas or "time" not in df.columns:
         print("Cannot create overview plot - missing data")
         return
 
-    time_data = pd.to_numeric(df['time'], errors='coerce').fillna(0).values
+    time_data = pd.to_numeric(df["time"], errors="coerce").fillna(0).values
 
     plt.figure(figsize=(15, 10))
 
@@ -166,10 +200,10 @@ def plot_all_srnas_overview(df: pd.DataFrame):
         if srna_counts is not None and np.sum(srna_counts) > 0:
             plt.plot(time_data, srna_counts, label=srna_id, alpha=0.7)
 
-    plt.xlabel('Time (s)')
-    plt.ylabel('sRNA Count')
-    plt.title('Individual sRNA Expression (Top 10)')
-    plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+    plt.xlabel("Time (s)")
+    plt.ylabel("sRNA Count")
+    plt.title("Individual sRNA Expression (Top 10)")
+    plt.legend(bbox_to_anchor=(1.05, 1), loc="upper left")
     plt.grid(True, alpha=0.3)
 
     # Plot total sRNA abundance
@@ -184,10 +218,10 @@ def plot_all_srnas_overview(df: pd.DataFrame):
             if np.sum(srna_counts) > 0:
                 active_srnas += 1
 
-    plt.plot(time_data, total_srna_counts, 'b-', linewidth=2)
-    plt.xlabel('Time (s)')
-    plt.ylabel('Total sRNA Count')
-    plt.title(f'Total sRNA Expression ({active_srnas} active)')
+    plt.plot(time_data, total_srna_counts, "b-", linewidth=2)
+    plt.xlabel("Time (s)")
+    plt.ylabel("Total sRNA Count")
+    plt.title(f"Total sRNA Expression ({active_srnas} active)")
     plt.grid(True, alpha=0.3)
 
     # Plot sRNA distribution (final timepoint)
@@ -209,10 +243,10 @@ def plot_all_srnas_overview(df: pd.DataFrame):
         srna_names = [srna_names[i] for i in indices]
 
         plt.bar(range(len(final_counts)), final_counts)
-        plt.xlabel('sRNA (ranked by abundance)')
-        plt.ylabel('Final Count')
-        plt.title('sRNA Abundance at Final Timepoint')
-        plt.xticks(range(len(srna_names)), srna_names, rotation=45, ha='right')
+        plt.xlabel("sRNA (ranked by abundance)")
+        plt.ylabel("Final Count")
+        plt.title("sRNA Abundance at Final Timepoint")
+        plt.xticks(range(len(srna_names)), srna_names, rotation=45, ha="right")
 
     # Plot sRNA statistics
     plt.subplot(2, 2, 4)
@@ -223,21 +257,26 @@ def plot_all_srnas_overview(df: pd.DataFrame):
         if srna_counts is not None and np.sum(srna_counts) > 0:
             mean_count = np.mean(srna_counts)
             max_count = np.max(srna_counts)
-            stats_data.append({'id': srna_id, 'mean': mean_count, 'max': max_count})
+            stats_data.append({"id": srna_id, "mean": mean_count, "max": max_count})
 
     if stats_data:
-        means = [s['mean'] for s in stats_data]
-        maxes = [s['max'] for s in stats_data]
+        means = [s["mean"] for s in stats_data]
+        maxes = [s["max"] for s in stats_data]
 
         plt.scatter(means, maxes, alpha=0.6)
-        plt.xlabel('Mean Count')
-        plt.ylabel('Max Count')
-        plt.title('sRNA Expression Statistics')
+        plt.xlabel("Mean Count")
+        plt.ylabel("Max Count")
+        plt.title("sRNA Expression Statistics")
 
         # Label a few points
         for i, s in enumerate(stats_data[:5]):
-            plt.annotate(s['id'], (s['mean'], s['max']),
-                         xytext=(5, 5), textcoords='offset points', fontsize=8)
+            plt.annotate(
+                s["id"],
+                (s["mean"], s["max"]),
+                xytext=(5, 5),
+                textcoords="offset points",
+                fontsize=8,
+            )
 
     plt.tight_layout()
     plt.show()
@@ -256,21 +295,21 @@ def get_srna_summary_table(df: pd.DataFrame) -> pd.DataFrame:
         srna_info = srna_db[srna_id]
 
         row = {
-            'sRNA_ID': srna_id,
-            'Name': srna_info['name'],
-            'Length': srna_info['length'],
-            'In_Simulation': srna_id in available_srnas,
-            'Mean_Count': 0,
-            'Max_Count': 0,
-            'Total_Abundance': 0
+            "sRNA_ID": srna_id,
+            "Name": srna_info["name"],
+            "Length": srna_info["length"],
+            "In_Simulation": srna_id in available_srnas,
+            "Mean_Count": 0,
+            "Max_Count": 0,
+            "Total_Abundance": 0,
         }
 
         if srna_id in available_srnas:
             srna_counts = get_srna_count_by_id(df, srna_id)
             if srna_counts is not None:
-                row['Mean_Count'] = np.mean(srna_counts)
-                row['Max_Count'] = np.max(srna_counts)
-                row['Total_Abundance'] = np.sum(srna_counts)
+                row["Mean_Count"] = np.mean(srna_counts)
+                row["Max_Count"] = np.max(srna_counts)
+                row["Total_Abundance"] = np.sum(srna_counts)
 
         summary_data.append(row)
 
@@ -282,16 +321,16 @@ def validate_srna_data_reliability(df: pd.DataFrame) -> Dict[str, Any]:
     Validate the reliability of sRNA data
     """
     reliability_report = {
-        'total_timepoints': len(df),
-        'missing_data_points': 0,
-        'zero_counts': 0,
-        'negative_counts': 0,
-        'data_quality': 'Unknown'
+        "total_timepoints": len(df),
+        "missing_data_points": 0,
+        "zero_counts": 0,
+        "negative_counts": 0,
+        "data_quality": "Unknown",
     }
 
     srna_columns = find_srna_columns(df)
     if not srna_columns:
-        reliability_report['data_quality'] = 'No sRNA data found'
+        reliability_report["data_quality"] = "No sRNA data found"
         return reliability_report
 
     # Check data quality
@@ -300,40 +339,49 @@ def validate_srna_data_reliability(df: pd.DataFrame) -> Dict[str, Any]:
             cell_data = row[col]
 
             # Handle scalar NaN values
-            if pd.isna(cell_data) if not hasattr(cell_data, '__len__') or isinstance(cell_data, str) else False:
-                reliability_report['missing_data_points'] += 1
-            elif hasattr(cell_data, '__len__') and not isinstance(cell_data, str):
+            if (
+                pd.isna(cell_data)
+                if not hasattr(cell_data, "__len__") or isinstance(cell_data, str)
+                else False
+            ):
+                reliability_report["missing_data_points"] += 1
+            elif hasattr(cell_data, "__len__") and not isinstance(cell_data, str):
                 # Handle array data
                 try:
                     cell_array = np.array(cell_data)
                     # Check for NaN values in the array
                     if np.any(pd.isna(cell_array)):
-                        reliability_report['missing_data_points'] += np.sum(pd.isna(cell_array))
+                        reliability_report["missing_data_points"] += np.sum(
+                            pd.isna(cell_array)
+                        )
 
                     # Check for zero and negative values
                     valid_values = cell_array[~pd.isna(cell_array)]
-                    reliability_report['zero_counts'] += np.sum(valid_values == 0)
-                    reliability_report['negative_counts'] += np.sum(valid_values < 0)
+                    reliability_report["zero_counts"] += np.sum(valid_values == 0)
+                    reliability_report["negative_counts"] += np.sum(valid_values < 0)
                 except (ValueError, TypeError):
                     # If conversion to array fails, treat as missing data
-                    reliability_report['missing_data_points'] += 1
+                    reliability_report["missing_data_points"] += 1
             else:
                 # Handle other data types
                 try:
                     if cell_data == 0:
-                        reliability_report['zero_counts'] += 1
+                        reliability_report["zero_counts"] += 1
                     elif cell_data < 0:
-                        reliability_report['negative_counts'] += 1
+                        reliability_report["negative_counts"] += 1
                 except (TypeError, ValueError):
-                    reliability_report['missing_data_points'] += 1
+                    reliability_report["missing_data_points"] += 1
 
     # Determine quality
-    if reliability_report['missing_data_points'] == 0 and reliability_report['negative_counts'] == 0:
-        reliability_report['data_quality'] = 'High'
-    elif reliability_report['missing_data_points'] < len(df) * 0.1:
-        reliability_report['data_quality'] = 'Medium'
+    if (
+        reliability_report["missing_data_points"] == 0
+        and reliability_report["negative_counts"] == 0
+    ):
+        reliability_report["data_quality"] = "High"
+    elif reliability_report["missing_data_points"] < len(df) * 0.1:
+        reliability_report["data_quality"] = "Medium"
     else:
-        reliability_report['data_quality'] = 'Low'
+        reliability_report["data_quality"] = "Low"
 
     return reliability_report
 
@@ -344,8 +392,8 @@ def main_srna_analysis(parquet_path: str):
     Main function to analyze all sRNAs
     """
     con = duckdb.connect()
-    con.install_extension('parquet')
-    con.load_extension('parquet')
+    con.install_extension("parquet")
+    con.load_extension("parquet")
 
     df = con.execute(f"SELECT * FROM read_parquet('{parquet_path}')").fetchdf()
 
@@ -361,25 +409,27 @@ def main_srna_analysis(parquet_path: str):
 
     # Validate data reliability
     reliability = validate_srna_data_reliability(df)
-    print(f"\nData Quality Assessment:")
+    print("\nData Quality Assessment:")
     print(f"Quality: {reliability['data_quality']}")
     print(f"Missing data points: {reliability['missing_data_points']}")
     print(f"Zero counts: {reliability['zero_counts']}")
 
     # Create summary table
     summary_table = get_srna_summary_table(df)
-    print(f"\nTop 10 sRNAs by abundance:")
-    top_srnas = summary_table.sort_values('Total_Abundance', ascending=False).head(10)
-    print(top_srnas[['sRNA_ID', 'Name', 'Mean_Count', 'Max_Count']].to_string(index=False))
+    print("\nTop 10 sRNAs by abundance:")
+    top_srnas = summary_table.sort_values("Total_Abundance", ascending=False).head(10)
+    print(
+        top_srnas[["sRNA_ID", "Name", "Mean_Count", "Max_Count"]].to_string(index=False)
+    )
 
     # Plot overview
     plot_all_srnas_overview(df)
 
     # Save summary
-    summary_table.to_csv('srna_analysis_summary.csv', index=False)
-    print(f"\nSummary saved to: srna_analysis_summary.csv")
+    summary_table.to_csv("srna_analysis_summary.csv", index=False)
+    print("\nSummary saved to: srna_analysis_summary.csv")
 
 
 if __name__ == "__main__":
-    parquet_path = '/Users/nayamatkhantanvir/Documents/code/vEcoli/out/test_installation/history/experiment_id=test_installation/variant=0/lineage_seed=0/generation=1/agent_id=0/2529.pq'
+    parquet_path = "/Users/nayamatkhantanvir/Documents/code/vEcoli/out/test_installation/history/experiment_id=test_installation/variant=0/lineage_seed=0/generation=1/agent_id=0/2529.pq"
     main_srna_analysis(parquet_path)

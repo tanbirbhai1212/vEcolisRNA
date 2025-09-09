@@ -1,13 +1,8 @@
-import os
-import pandas as pd
 from collections import namedtuple
-import numpy as np
 from scipy import constants
 
 from vivarium.library.topology import get_in, assoc_path
 from vivarium.library.units import units
-
-from wholecell.utils.filepath import ROOT_PATH
 
 
 class Parameter:
@@ -251,7 +246,6 @@ SRNA_PARAMETER_DICT = {
                 latex_source="masse_iron_2005",
             ),
         },
-
         "oxidative_stress": Parameter(
             4.0,
             "Altuvia, S. et al. Proc Natl Acad Sci USA. 1997;94(26):14613-14618",
@@ -350,52 +344,50 @@ SRNA_DERIVATION_RULES = {
     # Effective transcription rate under stress conditions
     ("transcription", "iron_stress_rate"): lambda params: Parameter(
         (
-                params.get(("transcription", "base_rate"))
-                * params.get(("stress_responses", "iron_response", "fold_change"))
+            params.get(("transcription", "base_rate"))
+            * params.get(("stress_responses", "iron_response", "fold_change"))
         ),
         note="Transcription rate during iron stress",
     ),
     ("transcription", "oxidative_stress_rate"): lambda params: Parameter(
         (
-                params.get(("transcription", "base_rate"))
-                * params.get(("stress_responses", "oxidative_stress"))
+            params.get(("transcription", "base_rate"))
+            * params.get(("stress_responses", "oxidative_stress"))
         ),
         note="Transcription rate during oxidative stress",
     ),
     ("transcription", "envelope_stress_rate"): lambda params: Parameter(
         (
-                params.get(("transcription", "base_rate"))
-                * params.get(("stress_responses", "envelope_stress"))
+            params.get(("transcription", "base_rate"))
+            * params.get(("stress_responses", "envelope_stress"))
         ),
         note="Transcription rate during envelope stress",
     ),
-
     # Effective binding rates with Hfq
     ("binding", "hfq_enhanced_rate"): lambda params: Parameter(
         (
-                params.get(("binding", "target_binding_rate"))
-                * params.get(("hfq_interaction", "binding_constant"))
-                / (params.get(("hfq_interaction", "binding_constant")) + 1e6 / units.M)
+            params.get(("binding", "target_binding_rate"))
+            * params.get(("hfq_interaction", "binding_constant"))
+            / (params.get(("hfq_interaction", "binding_constant")) + 1e6 / units.M)
         ),
         note="sRNA-target binding rate enhanced by Hfq",
     ),
-
     # Effective degradation rates for bound complexes
     ("degradation", "complex_degradation_rate"): lambda params: Parameter(
         (
-                params.get(("degradation", "base_rate"))
-                + params.get(("regulation", "mrna_degradation_enhancement"))
+            params.get(("degradation", "base_rate"))
+            + params.get(("regulation", "mrna_degradation_enhancement"))
         ),
         note="Enhanced degradation rate for sRNA-mRNA complexes",
     ),
-
     # Average copy number across conditions
     ("copy_numbers", "average"): lambda params: Parameter(
         (
-                params.get(("copy_numbers", "low_abundance"))
-                + params.get(("copy_numbers", "medium_abundance"))
-                + params.get(("copy_numbers", "high_abundance"))
-        ) / 3,
+            params.get(("copy_numbers", "low_abundance"))
+            + params.get(("copy_numbers", "medium_abundance"))
+            + params.get(("copy_numbers", "high_abundance"))
+        )
+        / 3,
         note="Average sRNA copy number across abundance levels",
     ),
 }
@@ -416,19 +408,25 @@ SRNA_TABLES = {
         ),
         TableRow(
             "K_{RNAP}",
-            srna_param_store.get_parameter(("transcription", "rna_polymerase_affinity")),
+            srna_param_store.get_parameter(
+                ("transcription", "rna_polymerase_affinity")
+            ),
             "1/M",
             "RNA polymerase binding affinity to sRNA promoters.",
         ),
         TableRow(
             "P_{weak}",
-            srna_param_store.get_parameter(("transcription", "promoter_strength", "weak")),
+            srna_param_store.get_parameter(
+                ("transcription", "promoter_strength", "weak")
+            ),
             "",
             "Relative strength of weak sRNA promoters.",
         ),
         TableRow(
             "P_{strong}",
-            srna_param_store.get_parameter(("transcription", "promoter_strength", "strong")),
+            srna_param_store.get_parameter(
+                ("transcription", "promoter_strength", "strong")
+            ),
             "",
             "Relative strength of strong sRNA promoters.",
         ),
@@ -454,7 +452,9 @@ SRNA_TABLES = {
         ),
         TableRow(
             "\\eta_{inhib}",
-            srna_param_store.get_parameter(("regulation", "translation_inhibition_efficiency")),
+            srna_param_store.get_parameter(
+                ("regulation", "translation_inhibition_efficiency")
+            ),
             "",
             "Translation inhibition efficiency.",
         ),
@@ -462,7 +462,9 @@ SRNA_TABLES = {
     "sRNA Stress Response Parameters": (
         TableRow(
             "FC_{Fe}",
-            srna_param_store.get_parameter(("stress_responses", "iron_response", "fold_change")),
+            srna_param_store.get_parameter(
+                ("stress_responses", "iron_response", "fold_change")
+            ),
             "",
             "Fold change during iron stress.",
         ),
@@ -480,7 +482,9 @@ SRNA_TABLES = {
         ),
         TableRow(
             "T_{thresh}",
-            srna_param_store.get_parameter(("stress_responses", "temperature_response")),
+            srna_param_store.get_parameter(
+                ("stress_responses", "temperature_response")
+            ),
             "",
             "Temperature response factor.",
         ),
@@ -499,7 +503,10 @@ def test_srna_parameters():
     assert iron_stress_rate.magnitude == expected
 
     # Test nested parameter access
-    assert srna_param_store.get(("stress_responses", "iron_response", "kd")).magnitude == 1e-6
+    assert (
+        srna_param_store.get(("stress_responses", "iron_response", "kd")).magnitude
+        == 1e-6
+    )
 
 
 def print_srna_tables():
@@ -510,7 +517,7 @@ def print_srna_tables():
         print("---------|-------|-------|-------------")
         for row in rows:
             value = row.param.value
-            if hasattr(value, 'magnitude'):
+            if hasattr(value, "magnitude"):
                 val_str = f"{value.magnitude:.2e}"
             else:
                 val_str = str(value)
