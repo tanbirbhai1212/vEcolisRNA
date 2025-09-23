@@ -1,0 +1,13 @@
+{
+  "srna_regulation": {
+    "srna_ids": ["dsrA", "rprA", "arcZ", "oxyS"],
+    "target_mrna_ids": ["rpoS"],
+    "binding_probs": [0.3, 0.4, 0.2, 0.5],
+    "degradation_rate": 0.01
+  },
+  "timeline": {
+    "start_time": 0,
+    "stop_time": 2000,
+    "timestep": 1
+  }
+}
