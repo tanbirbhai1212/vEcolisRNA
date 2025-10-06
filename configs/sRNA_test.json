@@ -1,13 +1,34 @@
-{
-  "srna_regulation": {
-    "srna_ids": ["dsrA", "rprA", "arcZ", "oxyS"],
-    "target_mrna_ids": ["rpoS"],
-    "binding_probs": [0.3, 0.4, 0.2, 0.5],
-    "degradation_rate": 0.01
-  },
-  "timeline": {
-    "start_time": 0,
-    "stop_time": 2000,
-    "timestep": 1
-  }
+{"experiment_id": "sRNA_test.json",
+    "inherit_from": ["antibiotics.json"],
+    "operons": false,
+    "add_processes": [
+        "ecoli-rna-interference",
+        "tetracycline-ribosome-equilibrium"
+    ],
+    "spatial_environment_config": {},
+    "topology": {
+        "tetracycline-ribosome-equilibrium": {
+            "bulk": ["bulk"],
+            "tetracycline": ["cytoplasm", "concentrations", "tetracycline"],
+            "70s-free": ["unique", "active_ribosome"],
+            "volume": ["cytoplasm", "global", "volume"],
+            "listeners": ["listeners"],
+            "global_time": ["global_time"],
+            "timestep": ["timestep"]
+        }
+    },
+    "process_configs": {
+        "ecoli-rna-interference": {
+            "srna_ids": ["MICF-RNA[c]"],
+            "target_ids": ["EG10671_RNA[c]"],
+            "duplex_ids": ["micF-ompF[c]"],
+            "duplex_deg_rates": [0.00135911],
+            "duplex_km": [0.00034204],
+            "binding_probs": [1],
+            "time_step": 1
+        }
+    },
+    "flow": {
+        "tetracycline-ribosome-equilibrium": [["ecoli-shape"]]
+    }
 }

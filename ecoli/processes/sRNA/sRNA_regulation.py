@@ -17,7 +17,7 @@ from ecoli.processes.registries import topology_registry
 from ecoli.processes.unique_update import UniqueUpdate
 
 # Register default topology for this process, associating it with process name
-NAME = "ecoli-snna-regulation"
+NAME = "ecoli-sRNA-regulation"
 TOPOLOGY = {
     "bulk": ("bulk",),
     "RNAs": ("unique", "RNA"),

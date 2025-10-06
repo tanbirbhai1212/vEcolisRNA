@@ -150,8 +150,8 @@ plt.tight_layout()
 outdir = "out/plots"
 os.makedirs(outdir, exist_ok=True)
 plt.figure(1)
-plt.savefig(os.path.join(outdir, "molecule_dynamics_normalized.png"), dpi=300)
+plt.savefig(os.path.join(outdir, "molecule_dynamics.png"), dpi=300)
 plt.figure(2)
-plt.savefig(os.path.join(outdir, "molecule_dynamics_absolute.png"), dpi=300)
+plt.savefig(os.path.join(outdir, "molecule_dynamics_1.png"), dpi=300)
 
 plt.show()
