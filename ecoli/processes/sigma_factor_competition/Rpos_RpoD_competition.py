@@ -1,15 +1,13 @@
-# Python
-# Create at: ecoli/processes/antibiotics/sigma_competition.py
 from __future__ import annotations
 
 from typing import Dict, List, Mapping, Optional, Any
 import numpy as np
-from vivarium.core.process import Step, process
+from vivarium.core.process import Process
 
 AVOGADRO = 6.02214076e23
 
 
-class SigmaCompetition(Step):
+class SigmaCompetition(Process):
     """
     Sigma factor competition (RpoD vs RpoS) following a mass-action equilibrium:
 
@@ -73,7 +71,9 @@ class SigmaCompetition(Step):
         self.crl_key: Optional[str] = self.parameters.get("crl_key")
         self.crl_boost: float = float(self.parameters.get("crl_boost", 1.0))
         self.ppGpp_key: Optional[str] = self.parameters.get("ppGpp_key")
-        self.frac_active_defaults: Dict[str, Any] = dict(self.parameters["frac_active_defaults"])
+        self.frac_active_defaults: Dict[str, Any] = dict(
+            self.parameters["frac_active_defaults"]
+        )
         self.emit_outputs: bool = bool(self.parameters.get("emit_outputs", True))
 
         # precompute schema lists
@@ -86,7 +86,8 @@ class SigmaCompetition(Step):
     def ports_schema(self) -> Dict[str, Any]:
         # Minimal schemas; adapt to your stores as needed
         bulk_schema = {
-            key: {"_default": 0, "_updater": "set", "_divider": "split"} for key in self._bulk_keys
+            key: {"_default": 0, "_updater": "set", "_divider": "split"}
+            for key in self._bulk_keys
         }
         global_schema = {
             "volume": {"_default": 1e-15, "_updater": "set", "_emit": False}  # liters
@@ -97,8 +98,16 @@ class SigmaCompetition(Step):
             "k_init": {"_default": [], "_updater": "set"},  # optional
         }
         transcription_schema = {
-            "promoter_weights": {"_default": [], "_updater": "set", "_emit": self.emit_outputs},
-            "E_active": {"_default": 0.0, "_updater": "set", "_emit": self.emit_outputs},
+            "promoter_weights": {
+                "_default": [],
+                "_updater": "set",
+                "_emit": self.emit_outputs,
+            },
+            "E_active": {
+                "_default": 0.0,
+                "_updater": "set",
+                "_emit": self.emit_outputs,
+            },
             "E_sigma": {"_default": {}, "_updater": "set", "_emit": self.emit_outputs},
         }
         return {
@@ -124,7 +133,9 @@ class SigmaCompetition(Step):
         ppGpp_conc = ppGpp_count / (AVOGADRO * volume_L + 1e-30)
         return 1.0 / (1.0 + alpha * (ppGpp_conc / (K + 1e-30)) ** h)
 
-    def _sigma_allocation(self, E_active: float, states: Dict[str, Any]) -> Dict[str, float]:
+    def _sigma_allocation(
+        self, E_active: float, states: Dict[str, Any]
+    ) -> Dict[str, float]:
         volume_L = float(states["global"]["volume"])
 
         # Concentrations for sigma factors
@@ -139,7 +150,10 @@ class SigmaCompetition(Step):
             sigma_count = float(states["bulk"].get(sigma_key, 0.0))
             sigma_conc = sigma_count / (AVOGADRO * volume_L + 1e-30)
             Ka = float(self.Ka.get(sigma_name, 0.0))
-            if sigma_name.lower() in ("rpos", "σs", "sigmas") or sigma_name.lower() == "rpos":
+            if (
+                sigma_name.lower() in ("rpos", "σs", "sigmas")
+                or sigma_name.lower() == "rpos"
+            ):
                 # Allow RpoS boost with Crl
                 if crl_present:
                     Ka *= float(self.crl_boost)

@@ -1,0 +1,38 @@
+{
+  "experiment_id": "rpos_experiment",
+  "suffix_time": false,
+  "parca_options": { "cpus": 4 },
+  "fail_at_max_duration": true,
+  "sim_data_path": "out/rpos_experiment/parca/sim_data.cPickle",
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out/rpos_experiment" },
+  "add_composites": {
+    "RpoS_Composite": {
+      "path": "ecoli.composites.rpos_composite",
+      "config": {
+        "environment": { "nutrient_level": 0.3 },
+        "parameters": {
+          "k_tx_rpos": 0.02,
+          "k_tl_rpos": 0.5,
+          "k_deg_rpos": 0.1,
+          "stress_sensitivity": 3.0,
+          "RNAP_total": 11400.0,
+          "Kd_RpoD": 1.0,
+          "Kd_RpoS": 20.0
+        }
+      }
+    }
+  },
+  "run": { "total_time": 1800, "timestep": 1.0 },
+  "wiring": {
+    "RpoS_Composite": {
+      "bulk": "bulk",
+      "rnap": "rnap",
+      "transcription": "transcription",
+      "environment": "environment"
+    }
+  }
+}
