@@ -26,14 +26,15 @@ query = """
 """
 
 # Order the rows and convert to pandas dataframe
-try:
-    db_bulk = duckdb.sql(query)  # Run DuckDB SQL request
-    db_bulk = db_bulk.df()
-    print(f"Successfully loaded {len(db_bulk)} rows from Parquet file")
-except Exception as e:
-    print(f"Error executing DuckDB query: {e}")
-    raise
-
+# try:
+#     db_bulk = duckdb.sql(query)  # Run DuckDB SQL request
+#     db_bulk = db_bulk.df()
+#     print(f"Successfully loaded {len(db_bulk)} rows from Parquet file")
+# except Exception as e:
+#     print(f"Error executing DuckDB query: {e}")
+#     raise
+db_bulk = duckdb.sql(query)  # Run DuckDB SQL request
+db_bulk = db_bulk.df()
 # Convert bulk column to matrix -- a vector of molecule counts at each time step
 bulk_state_mtx = np.stack(db_bulk["bulk"].values)
 

@@ -7,7 +7,7 @@ import numpy as np
 from vivarium.core.composer import Composite
 from vivarium.core.engine import Engine
 
-from rpos_lifecycle import RpoS_Lifecycle
+from ecoli.processes.sigma_factor_competition.rpos_lifecycle import RpoS_Lifecycle
 
 
 def _create_composite():

@@ -1,5 +1,6 @@
 from vivarium import process_registry
 from ecoli.processes.antibiotics.lysis_initiation import LysisInitiation
+from ecoli.processes.death_threshold import DeathThreshold
 
 from ecoli.processes.tf_unbinding import TfUnbinding
 from ecoli.processes.tf_binding import TfBinding

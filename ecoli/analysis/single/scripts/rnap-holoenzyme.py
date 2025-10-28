@@ -64,7 +64,7 @@ common_molecules = [
     "RPOD-MONOMER[c]",
     "RPOS-MONOMER[c]",
    "RPOB-MONOMER[c]",
-    "RPOC-MONOMER[c]",
+    #"RPOC-MONOMER[c]",
 
 
     "APORNAP-CPLX[c]",

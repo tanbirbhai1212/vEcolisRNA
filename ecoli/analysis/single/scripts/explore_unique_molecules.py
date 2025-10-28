@@ -34,8 +34,7 @@ def build_history_glob(
     Build a robust glob to the parquet history files based on the sim_data path structure:
     .../out/<experiment_id>/{parca|history}/...
     """
-    # sim_data_default is .../out/<exp_id>/parca/kb/simData.cPickle
-    # We want .../out/<exp_id>/history/experiment_id=<exp_id>/variant=<var>/lineage_seed=<seed>/generation=<gen>/agent_id=*/*.pq
+
     parca_kb_dir = os.path.dirname(sim_data_path)  # .../out/<exp_id>/parca/kb
     parca_dir = os.path.dirname(parca_kb_dir)  # .../out/<exp_id>/parca
     out_exp_dir = os.path.dirname(parca_dir)  # .../out/<exp_id>
