@@ -62,12 +62,12 @@ common_molecules = [
 
 
     "RPOD-MONOMER[c]",
-    "RPOS-MONOMER[c]",
-   "RPOB-MONOMER[c]",
+    #"RPOS-MONOMER[c]",
+   #"RPOB-MONOMER[c]",
     #"RPOC-MONOMER[c]",
 
 
-    "APORNAP-CPLX[c]",
+    #"APORNAP-CPLX[c]",
 
 
 
@@ -146,8 +146,8 @@ plt.tight_layout()
 outdir = "out/plots"
 os.makedirs(outdir, exist_ok=True)
 plt.figure(1)
-plt.savefig(os.path.join(outdir, "rnap-holoenzyme.png"), dpi=300)
+plt.savefig(os.path.join(outdir, "RpoD.png"), dpi=300)
 plt.figure(2)
-plt.savefig(os.path.join(outdir, "rnap_holoenzyme.png"), dpi=300)
+plt.savefig(os.path.join(outdir, "RpoD.png"), dpi=300)
 
 plt.show()
