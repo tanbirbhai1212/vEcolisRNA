@@ -64,7 +64,7 @@ def run_stringent_response_simulation(
     )
 
     # Warm-up micro-step so we get an initial emission and the ODEs move off exact equilibrium
-    sim.update(1e-6)
+    sim.update(100)
 
     # Run simulation with ppGpp changes if provided
     if ppgpp_timeline:
@@ -158,77 +158,127 @@ def plot_stringent_response(timeseries, out_dir="out/stringent_response"):
     
     time_min = timeseries["time"] / 60.0  # Convert to minutes
     
+    # Set style for better-looking plots
+    plt.style.use('seaborn-v0_8-darkgrid')
+    colors = {
+        'ppgpp': '#2E86AB',
+        'rnap_rrna': '#A23B72',
+        'e_available': '#F18F01',
+        'rnap_total': '#C73E1D',
+        'e_free': '#6C757D',
+        'e_sigma70': '#06A77D',
+        'e_sigmas': '#D62828',
+        'f_sigma70': '#4361EE',
+        'f_sigmas': '#F77F00'
+    }
+    
     # Figure 1: ppGpp and RNAP allocation
-    fig, axes = plt.subplots(3, 1, figsize=(10, 10))
+    fig, axes = plt.subplots(3, 1, figsize=(12, 10))
     
     # ppGpp
-    axes[0].plot(time_min, timeseries["ppGpp"], 'k-', linewidth=2, marker='o', markersize=3)
-    axes[0].set_ylabel("ppGpp (a.u.)", fontsize=12)
-    axes[0].set_title("Stringent Response Dynamics (ODE Integration)", fontsize=14, fontweight='bold')
-    axes[0].grid(True, alpha=0.3)
+    axes[0].plot(time_min, timeseries["ppGpp"], color=colors['ppgpp'], 
+                 linewidth=2.5, alpha=0.8)
+    axes[0].fill_between(time_min, timeseries["ppGpp"], alpha=0.2, color=colors['ppgpp'])
+    axes[0].set_ylabel("ppGpp (a.u.)", fontsize=13, fontweight='bold')
+    axes[0].set_title("Stringent Response Dynamics", fontsize=15, fontweight='bold', pad=15)
+    axes[0].spines['top'].set_visible(False)
+    axes[0].spines['right'].set_visible(False)
     
     # RNAP allocation
-    axes[1].plot(time_min, timeseries["RNAP_rRNA"], 'r-', label="RNAP rRNA", linewidth=2, marker='o', markersize=3)
     E_available = timeseries["RNAP_total"] - timeseries["RNAP_rRNA"]
-    axes[1].plot(time_min, E_available, 'b-', label="E available", linewidth=2, marker='o', markersize=3)
-    axes[1].plot(time_min, timeseries["RNAP_total"], 'k--', label="RNAP total", linewidth=1)
-    axes[1].set_ylabel("RNAP (molecules)", fontsize=12)
-    axes[1].legend(loc='best')
-    axes[1].grid(True, alpha=0.3)
+    axes[1].plot(time_min, timeseries["RNAP_rRNA"], color=colors['rnap_rrna'], 
+                 label="RNAP on rRNA", linewidth=2.5, alpha=0.8)
+    axes[1].plot(time_min, E_available, color=colors['e_available'], 
+                 label="RNAP available (E)", linewidth=2.5, alpha=0.8)
+    axes[1].plot(time_min, timeseries["RNAP_total"], color=colors['rnap_total'], 
+                 label="RNAP total", linewidth=2, linestyle='--', alpha=0.7)
+    axes[1].set_ylabel("RNAP (molecules)", fontsize=13, fontweight='bold')
+    axes[1].legend(loc='best', frameon=True, shadow=True, fontsize=11)
+    axes[1].spines['top'].set_visible(False)
+    axes[1].spines['right'].set_visible(False)
     
     # Holoenzyme distribution
-    axes[2].plot(time_min, timeseries["E_free"], 'gray', label="E free", linewidth=2, marker='o', markersize=3)
-    axes[2].plot(time_min, timeseries["E_sigma70"], 'b-', label="E·σ70", linewidth=2, marker='o', markersize=3)
-    axes[2].plot(time_min, timeseries["E_sigmaS"], 'orange', label="E·σS", linewidth=2, marker='o', markersize=3)
-    axes[2].set_xlabel("Time (min)", fontsize=12)
-    axes[2].set_ylabel("Holoenzyme (molecules)", fontsize=12)
-    axes[2].legend(loc='best')
-    axes[2].grid(True, alpha=0.3)
+    axes[2].stackplot(time_min, 
+                      timeseries["E_free"], 
+                      timeseries["E_sigma70"], 
+                      timeseries["E_sigmaS"],
+                      labels=["E free", "E·σ70", "E·σS"],
+                      colors=[colors['e_free'], colors['e_sigma70'], colors['e_sigmas']],
+                      alpha=0.7)
+    axes[2].set_xlabel("Time (min)", fontsize=13, fontweight='bold')
+    axes[2].set_ylabel("Holoenzyme (molecules)", fontsize=13, fontweight='bold')
+    axes[2].legend(loc='upper right', frameon=True, shadow=True, fontsize=11)
+    axes[2].spines['top'].set_visible(False)
+    axes[2].spines['right'].set_visible(False)
     
     plt.tight_layout()
     fig.savefig(out_path / "rnap_dynamics.png", dpi=300, bbox_inches='tight')
     print(f"Saved: {out_path / 'rnap_dynamics.png'}")
     
     # Figure 2: Fractions and response
-    fig, axes = plt.subplots(2, 1, figsize=(10, 7))
+    fig, axes = plt.subplots(2, 1, figsize=(12, 8))
     
     # Holoenzyme fractions
-    axes[0].plot(time_min, timeseries["f_sigma70"], 'b-', label="f(σ70)", linewidth=2, marker='o', markersize=3)
-    axes[0].plot(time_min, timeseries["f_sigmaS"], 'orange', label="f(σS)", linewidth=2, marker='o', markersize=3)
-    axes[0].set_ylabel("Holoenzyme Fraction", fontsize=12)
-    axes[0].set_title("Sigma Factor Competition", fontsize=14, fontweight='bold')
-    axes[0].legend(loc='best')
-    axes[0].grid(True, alpha=0.3)
+    axes[0].plot(time_min, timeseries["f_sigma70"], color=colors['f_sigma70'], 
+                 label="f(σ70)", linewidth=3, alpha=0.8)
+    axes[0].plot(time_min, timeseries["f_sigmaS"], color=colors['f_sigmas'], 
+                 label="f(σS)", linewidth=3, alpha=0.8)
+    axes[0].fill_between(time_min, timeseries["f_sigma70"], alpha=0.15, color=colors['f_sigma70'])
+    axes[0].fill_between(time_min, timeseries["f_sigmaS"], alpha=0.15, color=colors['f_sigmas'])
+    axes[0].set_ylabel("Holoenzyme Fraction", fontsize=13, fontweight='bold')
+    axes[0].set_title("Sigma Factor Competition", fontsize=15, fontweight='bold', pad=15)
+    axes[0].legend(loc='best', frameon=True, shadow=True, fontsize=12)
     axes[0].set_ylim([0, 1])
+    axes[0].spines['top'].set_visible(False)
+    axes[0].spines['right'].set_visible(False)
     
     # Response factor
-    axes[1].plot(time_min, timeseries["response_sigmaS"], 'g-', linewidth=2, marker='o', markersize=3)
-    axes[1].axhline(y=1.0, color='k', linestyle='--', alpha=0.5, label="Baseline")
-    axes[1].set_xlabel("Time (min)", fontsize=12)
-    axes[1].set_ylabel("Response σS", fontsize=12)
-    axes[1].legend(loc='best')
-    axes[1].grid(True, alpha=0.3)
+    axes[1].plot(time_min, timeseries["response_sigmaS"], color='#06A77D', 
+                 linewidth=3, alpha=0.8)
+    axes[1].axhline(y=1.0, color='#6C757D', linestyle='--', linewidth=2, 
+                    alpha=0.6, label="Baseline (R=1)")
+    axes[1].fill_between(time_min, timeseries["response_sigmaS"], 1.0, 
+                         where=(timeseries["response_sigmaS"] >= 1.0),
+                         alpha=0.2, color='#06A77D', label='Enhanced response')
+    axes[1].fill_between(time_min, timeseries["response_sigmaS"], 1.0, 
+                         where=(timeseries["response_sigmaS"] < 1.0),
+                         alpha=0.2, color='#D62828', label='Reduced response')
+    axes[1].set_xlabel("Time (min)", fontsize=13, fontweight='bold')
+    axes[1].set_ylabel("Response Factor (R)", fontsize=13, fontweight='bold')
+    axes[1].legend(loc='best', frameon=True, shadow=True, fontsize=11)
+    axes[1].spines['top'].set_visible(False)
+    axes[1].spines['right'].set_visible(False)
     
     plt.tight_layout()
     fig.savefig(out_path / "sigma_competition.png", dpi=300, bbox_inches='tight')
     print(f"Saved: {out_path / 'sigma_competition.png'}")
     
-    # Figure 3: Phase plot - E·σS vs E available
-    fig, ax = plt.subplots(figsize=(8, 6))
+    # Figure 3: Phase plot - E·σS vs E available (improved)
+    fig, ax = plt.subplots(figsize=(10, 7))
     
     E_avail = timeseries["RNAP_total"] - timeseries["RNAP_rRNA"]
-    # Filter out NaN values for plotting
     mask = ~(np.isnan(E_avail) | np.isnan(timeseries["E_sigmaS"]))
     if np.sum(mask) > 0:
-        scatter = ax.scatter(E_avail[mask], timeseries["E_sigmaS"][mask], c=time_min[mask], 
-                            cmap='viridis', s=20, alpha=0.7)
+        scatter = ax.scatter(E_avail[mask], timeseries["E_sigmaS"][mask], 
+                            c=time_min[mask], cmap='plasma', s=50, 
+                            alpha=0.7, edgecolors='white', linewidth=0.5)
+        
+        # Add arrow to show direction
+        if len(E_avail[mask]) > 10:
+            step = len(E_avail[mask]) // 5
+            for i in range(0, len(E_avail[mask])-step, step):
+                ax.annotate('', xy=(E_avail[mask][i+step], timeseries["E_sigmaS"][mask][i+step]),
+                           xytext=(E_avail[mask][i], timeseries["E_sigmaS"][mask][i]),
+                           arrowprops=dict(arrowstyle='->', color='gray', lw=1.5, alpha=0.5))
+        
         cbar = plt.colorbar(scatter, ax=ax)
-        cbar.set_label('Time (min)', fontsize=12)
+        cbar.set_label('Time (min)', fontsize=12, fontweight='bold')
     
-    ax.set_xlabel("E available (molecules)", fontsize=12)
-    ax.set_ylabel("E·σS (molecules)", fontsize=12)
-    ax.set_title("Phase Plot: σS Holoenzyme vs Available RNAP", fontsize=14, fontweight='bold')
-    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("E available (molecules)", fontsize=13, fontweight='bold')
+    ax.set_ylabel("E·σS (molecules)", fontsize=13, fontweight='bold')
+    ax.set_title("Phase Space: σS Holoenzyme Trajectory", fontsize=15, fontweight='bold', pad=15)
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
     
     plt.tight_layout()
     fig.savefig(out_path / "phase_plot.png", dpi=300, bbox_inches='tight')
