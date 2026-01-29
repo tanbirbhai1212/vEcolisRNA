@@ -21,7 +21,7 @@ query_dict = {
 
 # Query to select unique and time columns from ALL parquet files
 query = """
-    SELECT Bulk, time FROM read_parquet("/Users/nayamatkhantanvir/Documents/code/vEcoli/out/test_installation/history/experiment_id=test_installation/variant=0/lineage_seed=0/generation=1/agent_id=*/*.pq")
+    SELECT Bulk, time FROM read_parquet("/Users/nayamatkhantanvir/Documents/code/vEcoli/out/stationary_phase_transcript_initiation/history/experiment_id=test_installation/variant=0/lineage_seed=0/generation=1/agent_id=*/*.pq")
     ORDER BY time
 """
 

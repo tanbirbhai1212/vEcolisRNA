@@ -1,0 +1,18 @@
+{
+  "experiment_id": "stationary_phase_transcript_initiation",
+  "suffix_time": false,
+  "sim_data_path": "out/test_installation/parca/kb/simData.cPickle",
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "emitter": "parquet",
+  "emitter_arg": {
+    "out_dir": "out"
+  },
+  "analysis_options": {
+    "single": {"mass_fraction_summary": {}}
+  },
+  "processes": [
+    "ecoli-transcript-initiation"
+  ]
+}

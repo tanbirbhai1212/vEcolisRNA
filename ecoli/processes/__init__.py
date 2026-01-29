@@ -61,6 +61,10 @@ from ecoli.processes.global_clock import GlobalClock
 from ecoli.processes.antibiotics.murein_division import MureinDivision
 from ecoli.processes.bulk_timeline import BulkTimelineProcess
 
+#new
+from ecoli.processes.RpoS_based_transcript_initiation import TranscriptInitiation
+from ecoli.processes.stationary_phase_transcript_initiation import TranscriptInitiationRpoS
+
 
 # add to registry
 process_registry.register(TfUnbinding.name, TfUnbinding)
@@ -105,6 +109,17 @@ process_registry.register(MediaUpdate.name, MediaUpdate)
 
 # auxiliary processes
 process_registry.register(Chemostat.name, Chemostat)
+
+#sigma_factor_based_transcription_process
+process_registry.register(
+    TranscriptInitiation.name,
+    TranscriptInitiation)
+#new
+process_registry.register(
+    TranscriptInitiationRpoS.name,
+    TranscriptInitiationRpoS
+)
+
 
 # antibiotic processes
 process_registry.register(DeathFreezeState.name, DeathFreezeState)
