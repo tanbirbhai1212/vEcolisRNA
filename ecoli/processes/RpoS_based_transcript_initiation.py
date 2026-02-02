@@ -1,11 +1,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy import sparse
-from vivarium.core.process import Step
+from vivarium.core.process import Step,Process
 from vivarium.core.composition import simulate_process
 from wholecell.utils import units
 
-
+#todo chromosome topology
 NAME = "transcript_initiation_stationary"
 TOPOLOGY = {
     "bulk": ("bulk",),
