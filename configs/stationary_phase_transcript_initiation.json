@@ -1,7 +1,11 @@
 {
   "experiment_id": "stationary_phase_transcript_initiation",
   "suffix_time": false,
-  "sim_data_path": "out/test_installation/parca/kb/simData.cPickle",
+  "parca_options": {
+    "cpus": 4
+  },
+  "fail_at_max_duration": true,
+  "sim_data_path": null,
   "generations": 1,
   "n_init_sims": 1,
   "single_daughters": true,
@@ -10,9 +14,34 @@
     "out_dir": "out"
   },
   "analysis_options": {
-    "single": {"mass_fraction_summary": {}}
+    "single": {
+      "mass_fraction_summary": {},
+      "stationary_phase_analysis": {
+        "plot_ppgpp": true,
+        "plot_rpos": true,
+        "plot_sigma_competition": true
+      }
+    }
   },
   "processes": [
-    "ecoli-transcript-initiation"
-  ]
+    "ecoli-stationary-phase-transcript-initiation"
+  ],
+  "stationary_phase_config": {
+    "stationary_phase_regulation": true,
+    "ppgpp_regulation": true,
+    "spot_synthesis_rate": 100.0,
+    "spot_degradation_rate": 50.0,
+    "growth_rate_threshold": 0.5,
+    "rpos_basal_synthesis": 1.0,
+    "rpos_max_synthesis": 10.0,
+    "ppgpp_K_rpos": 100.0,
+    "ppgpp_hill_rpos": 2.0,
+    "rpos_deg_exponential": 0.1,
+    "rpos_deg_stationary": 0.01,
+    "rpod_affinity": 1.0,
+    "rpos_affinity": 0.3,
+    "crl_boost_factor": 5.0,
+    "sigma70_promoter_indices": [0, 1, 2, 3, 4],
+    "sigmaS_promoter_indices": [5, 6, 7, 8]
+  }
 }
