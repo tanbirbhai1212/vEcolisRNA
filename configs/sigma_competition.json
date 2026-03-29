@@ -1,0 +1,37 @@
+{
+  "experiment_id": "sigma_factor_competition",
+  "suffix_time": false,
+  "description": "Whole-cell simulation with Mauri & Klumpp (2014) RpoD/RpoS sigma factor competition.",
+  "sim_data_path": null,
+  "parca_options": {
+    "cpus": 4
+  },
+  "emitter": "parquet",
+  "emitter_arg": {
+    "out_dir": "out"
+  },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "swap_processes": {
+    "ecoli-transcript-initiation": "ecoli-transcript-initiation-sigma"
+  },
+  "process_configs": {
+    "ecoli-transcript-initiation-sigma": {
+      "K_E70_nM": 1.0,
+      "K_ES_nM": 20.0,
+      "rpod_id": "RPOD-MONOMER[c]",
+      "rpos_id": "RPOS-MONOMER[c]"
+    }
+  },
+  "flow": {
+    "ecoli-transcript-initiation-sigma": [["ecoli-tf-binding"]]
+  },
+  "analysis_options": {
+    "single": {
+      "mass_fraction_summary": {},
+      "sigma_competition_analysis": {}
+    }
+  }
+}

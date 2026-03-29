@@ -577,6 +577,7 @@ class LoadSimData:
         name_config_mapping = {
             "ecoli-tf-binding": self.get_tf_config,
             "ecoli-transcript-initiation": self.get_transcript_initiation_config,
+            "ecoli-trasncript-initiation-sigma": self.get_transcript_initiation_config(),
             "ecoli-transcript-elongation": self.get_transcript_elongation_config,
             "ecoli-rna-degradation": self.get_rna_degradation_config,
             "ecoli-polypeptide-initiation": self.get_polypeptide_initiation_config,
