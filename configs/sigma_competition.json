@@ -31,8 +31,7 @@
   "analysis_options": {
     "single": {
       "mass_fraction_summary": {},
-      "sigma_competition_analysis": {},
-      "sigma_competition_dynamic": {}
+      "sigma_competition_analysis": {}
     }
   }
 }
