@@ -1,0 +1,33 @@
+{
+  "experiment_id": "coupled_h2o2_stress",
+  "suffix_time": false,
+  "description": "Coupled model under H2O2 challenge (100 µM/s). Full coupling chain: H2O2 → ppGpp ↑ → K_E70_eff ↑ → sigma38 fraction ↑ → stress genes ↑ + rRNA ↓ → growth ↓.",
+  "sim_data_path": null,
+  "parca_options": { "cpus": 4 },
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out" },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "add_processes": ["ecoli-oxidative-stress"],
+  "swap_processes": {
+    "ecoli-transcript-initiation": "ecoli-sigma-factor-transcript-initiation"
+  },
+  "process_configs": {
+    "ecoli-oxidative-stress": {
+      "external_h2o2_uM": 100.0
+    }
+  },
+  "topology": {
+    "ecoli-oxidative-stress": {
+      "bulk": ["bulk"],
+      "bulk_total": ["bulk"],
+      "listeners": ["listeners"],
+      "timestep": ["timestep"]
+    }
+  },
+  "flow": {
+    "ecoli-sigma-factor-transcript-initiation": [["ecoli-tf-binding"]]
+  }
+}

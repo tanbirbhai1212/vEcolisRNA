@@ -1,32 +1,31 @@
 """
-==================================
-Transcript Initiation with Sigma Factors
-==================================
+=============================================
+Transcript Initiation with Sigma Competition
+=============================================
 
-This process is a sigma-factor-aware extension of the original
-TranscriptInitiation PartitionedProcess.
+Exact replicate of the original TranscriptInitiation process with one
+addition: sigma factor competition between RpoD (sigma-70) and RpoS
+(sigma-38) using the Mauri & Klumpp (2014) quasi-steady-state model.
 
-Design principle:
-- keep the original process structure and behavior as much as possible
-- add a sigma competition layer that modulates promoter initiation
-  probabilities before multinomial sampling
+Reference
+---------
+Mauri M, Klumpp S (2014) A Model for Sigma Factor Competition in Bacterial
+Cells. PLoS Comput Biol 10(10): e1003845.
 
-Main additions:
-1. sigma factor abundances are read from bulk
-2. each TU has promoter preferences over sigma factors
-3. effective sigma activity is computed from abundance, binding affinity,
-   optional Crl activation, and optional ppGpp bias
-4. promoter initiation probabilities are scaled by sigma availability
+What is added vs the original
+------------------------------
+- Two new parameters: K_E70_nM, K_ES_nM  (dissociation constants, nM)
+- Two new parameters: rpod_id, rpos_id   (bulk molecule IDs)
+- promoter_sigma_weights  (n_TUs x 2) — per-TU [w_RpoD, w_RpoS] preference
+- rpos_target_tu_indices  — shortcut to mark RpoS-dependent TUs
+- After the original calculate_request() builds promoter_init_probs, the
+  sigma competition layer scales them by the holoenzyme fraction vector
+  [f_RpoD, f_RpoS] solved from the Mauri & Klumpp equilibrium equations.
 
-Notes:
-- This still follows the original vEcoli philosophy: determine total RNAP
-  activation first, then distribute initiations across promoters.
-- We do NOT change topology, listener structure, or the bulk of the update logic.
-- If sigma-specific information is not provided, behavior defaults to something
-  very close to the original implementation.
+Everything else — ports_schema, evolve_state, _calculateActivationProb,
+_rescale_initiation_probs, test harness, plot — is identical to the original.
 """
 
-import os
 import numpy as np
 import scipy.sparse
 import matplotlib.pyplot as plt
@@ -69,12 +68,69 @@ TOPOLOGY = {
 topology_registry.register(NAME, TOPOLOGY)
 
 
+# ---------------------------------------------------------------------------
+# Mauri & Klumpp (2014) equilibrium solver  (Eq. 3-8 of the paper)
+# ---------------------------------------------------------------------------
+
+def _solve_holoenzyme_single(E: float, s: float, K: float) -> float:
+    """[Es] for one sigma factor competing alone (Eq. 3)."""
+    disc = max((K + E + s) ** 2 - 4.0 * E * s, 0.0)
+    return 0.5 * (K + E + s - np.sqrt(disc))
+
+
+def _solve_two_sigma(E: float, s70: float, sS: float,
+                     K70: float, KS: float,
+                     max_iter: int = 200, tol: float = 1e-6):
+    """Solve [E*RpoD] and [E*RpoS] under competition (Eq. 4-8).
+
+    Uses an alternating fixed-point iteration that converges quickly
+    because the two equations are coupled only through E_free.
+    """
+    if E <= 0 or (s70 <= 0 and sS <= 0):
+        return 0.0, 0.0
+    # Initial guess: proportional split
+    tot = s70 + sS
+    Es70 = _solve_holoenzyme_single(E, s70, K70) * s70 / tot
+    EsS  = _solve_holoenzyme_single(E, sS,  KS)  * sS  / tot
+    for _ in range(max_iter):
+        p70, pS = Es70, EsS
+        Es70 = min(_solve_holoenzyme_single(max(0.0, E - EsS),  s70, K70),
+                   E - EsS, s70)
+        EsS  = min(_solve_holoenzyme_single(max(0.0, E - Es70), sS,  KS),
+                   E - Es70, sS)
+        Es70 = max(0.0, Es70)
+        EsS  = max(0.0, EsS)
+        if abs(Es70 - p70) + abs(EsS - pS) < tol:
+            break
+    return Es70, EsS
+
+
+def sigma_holoenzyme_fractions(E: float, s70: float, sS: float,
+                                K70: float, KS: float) -> np.ndarray:
+    """Return normalised [f_RpoD, f_RpoS] holoenzyme fractions."""
+    Es70, EsS = _solve_two_sigma(E, s70, sS, K70, KS)
+    total = Es70 + EsS
+    if total <= 0.0:
+        return np.array([1.0, 0.0])   # fallback: RpoD-only
+    return np.array([Es70 / total, EsS / total])
+
+
+# ---------------------------------------------------------------------------
+# Process
+# ---------------------------------------------------------------------------
+
 class TranscriptInitiationSigma(PartitionedProcess):
-    """Sigma-aware Transcript Initiation PartitionedProcess."""
+    """Transcript Initiation with Mauri & Klumpp sigma factor competition.
+
+    Identical to the original TranscriptInitiation in every way except that
+    promoter_init_probs are scaled by the sigma holoenzyme fraction vector
+    after the original probability calculation.
+    """
 
     name = NAME
     topology = TOPOLOGY
     defaults = {
+        # ---- original parameters (unchanged) ----
         "fracActiveRnapDict": {},
         "rnaLengths": np.array([]),
         "rnaPolymeraseElongationRateDict": {},
@@ -107,30 +163,31 @@ class TranscriptInitiationSigma(PartitionedProcess):
         "synth_prob": lambda concentration, copy: 0.0,
         "copy_number": lambda x: x,
         "ppgpp_regulation": False,
-        # attenuation
         "trna_attenuation": False,
         "attenuated_rna_indices": np.array([]),
         "attenuation_adjustments": np.array([]),
-        # sigma-factor layer
-        "sigma_factor_ids": [],
-        "sigma_factor_names": [],
-        "sigma_binding_affinities": np.array([]),
-        "promoter_sigma_weights": np.array([]),  # shape (n_TUs, n_sigma)
-        "sigma_activity_scaling": np.array([]),
-        "sigma_ppgpp_sensitivity": np.array([]),
-        "use_crl": False,
-        "crl": "CRL[c]",
-        "crl_target_sigma": "RpoS",
-        "crl_boost": 0.0,
-        # random seed
         "seed": 0,
         "emit_unique": False,
+        # ---- sigma competition parameters (new) ----
+        # Molecule IDs in the bulk store
+        "rpod_id": "RPOD-MONOMER[c]",
+        "rpos_id": "RPOS-MONOMER[c]",
+        # Dissociation constants (nM) — Mauri & Klumpp 2014 Table 1/2
+        # K_E70 = 1 nM (strong housekeeping binding, Table 1 default)
+        # K_ES  = 20 nM (alternative sigma, Fig. 6 stringent response params)
+        "K_E70_nM": 1.0,
+        "K_ES_nM": 20.0,
+        # Per-TU sigma preference weights [w_RpoD, w_RpoS], shape (n_TUs, 2)
+        # Empty → auto-build: all RpoD unless listed in rpos_target_tu_indices
+        "promoter_sigma_weights": np.array([]),
+        # Convenience: indices of RpoS-dependent TUs
+        "rpos_target_tu_indices": np.array([], dtype=int),
     }
 
     def __init__(self, parameters=None):
         super().__init__(parameters)
 
-        # Original parameters
+        # ---- original init (verbatim) ----
         self.fracActiveRnapDict = self.parameters["fracActiveRnapDict"]
         self.rnaLengths = self.parameters["rnaLengths"]
         self.rnaPolymeraseElongationRateDict = self.parameters[
@@ -172,7 +229,6 @@ class TranscriptInitiationSigma(PartitionedProcess):
                 for index, rna_data in enumerate(self.rna_data)
                 if rna_data["id"] in self.perturbations
             ]
-
             self.genetic_perturbations = {
                 "fixedRnaIdxs": [pair[0] for pair in probability_indexes],
                 "fixedSynthProbs": [pair[1] for pair in probability_indexes],
@@ -203,85 +259,90 @@ class TranscriptInitiationSigma(PartitionedProcess):
             "get_rnap_active_fraction_from_ppGpp"
         ]
 
-        # New sigma-factor parameters
-        self.sigma_factor_ids = list(self.parameters["sigma_factor_ids"])
-        self.sigma_factor_names = list(self.parameters["sigma_factor_names"])
-        self.sigma_binding_affinities = np.asarray(
-            self.parameters["sigma_binding_affinities"], dtype=np.float64
-        )
-        self.promoter_sigma_weights = np.asarray(
-            self.parameters["promoter_sigma_weights"], dtype=np.float64
-        )
-        self.sigma_activity_scaling = np.asarray(
-            self.parameters["sigma_activity_scaling"], dtype=np.float64
-        )
-        self.sigma_ppgpp_sensitivity = np.asarray(
-            self.parameters["sigma_ppgpp_sensitivity"], dtype=np.float64
-        )
-
-        self.use_crl = self.parameters["use_crl"]
-        self.crl = self.parameters["crl"]
-        self.crl_target_sigma = self.parameters["crl_target_sigma"]
-        self.crl_boost = float(self.parameters["crl_boost"])
-
         self.seed = self.parameters["seed"]
         self.random_state = np.random.RandomState(seed=self.seed)
 
-        # helper indices
-        self.ppgpp_idx = None
-        self.inactive_RNAP_idx = None
-        self.sigma_factor_idxs = None
-        self.crl_idx = None
+        self.ppgpp_idx = None   # resolved lazily
 
-        # for diagnostics / plotting
-        self.last_sigma_activity = None
+        # ---- sigma competition init (new) ----
+        self.rpod_id = self.parameters["rpod_id"]
+        self.rpos_id = self.parameters["rpos_id"]
+        self._K_E70_nM = float(self.parameters["K_E70_nM"])
+        self._K_ES_nM  = float(self.parameters["K_ES_nM"])
+        self.rpos_target_tu_indices = np.asarray(
+            self.parameters["rpos_target_tu_indices"], dtype=int
+        )
+        raw_w = np.asarray(self.parameters["promoter_sigma_weights"], dtype=np.float64)
+        self._sigma_weights = self._build_sigma_weights(raw_w)
+        self._rpod_idx = None
+        self._rpos_idx = None
+        self.last_sigma_fractions = np.array([1.0, 0.0])
 
-        # Fill sigma defaults if user does not supply them
-        self._initialize_sigma_defaults()
+    # ------------------------------------------------------------------
+    # Sigma helpers
+    # ------------------------------------------------------------------
 
-    def _initialize_sigma_defaults(self):
-        """Fill missing sigma-related parameters with safe defaults."""
-        if len(self.sigma_factor_names) == 0 and len(self.sigma_factor_ids) == 0:
-            self.sigma_factor_names = ["RpoD"]
-            self.sigma_factor_ids = ["RPO-DUMMY-SIGMA"]
-        elif len(self.sigma_factor_names) == 0:
-            self.sigma_factor_names = list(self.sigma_factor_ids)
-        elif len(self.sigma_factor_ids) == 0:
-            self.sigma_factor_ids = list(self.sigma_factor_names)
-
-        n_sigma = len(self.sigma_factor_names)
-
-        if self.sigma_binding_affinities.size == 0:
-            self.sigma_binding_affinities = np.ones(n_sigma, dtype=np.float64)
-
-        if self.sigma_activity_scaling.size == 0:
-            self.sigma_activity_scaling = np.ones(n_sigma, dtype=np.float64)
-
-        if self.sigma_ppgpp_sensitivity.size == 0:
-            self.sigma_ppgpp_sensitivity = np.zeros(n_sigma, dtype=np.float64)
-
-        if self.promoter_sigma_weights.size == 0:
-            self.promoter_sigma_weights = np.ones((self.n_TUs, n_sigma), dtype=np.float64)
+    def _build_sigma_weights(self, raw: np.ndarray) -> np.ndarray:
+        if raw.size > 0:
+            assert raw.shape == (self.n_TUs, 2)
+            w = raw.copy()
         else:
-            self.promoter_sigma_weights = np.asarray(
-                self.promoter_sigma_weights, dtype=np.float64
-            )
-            assert self.promoter_sigma_weights.shape == (
-                self.n_TUs,
-                n_sigma,
-            ), (
-                "promoter_sigma_weights must have shape "
-                f"({self.n_TUs}, {n_sigma}), got {self.promoter_sigma_weights.shape}"
-            )
-
-        row_sums = self.promoter_sigma_weights.sum(axis=1, keepdims=True)
+            w = np.zeros((self.n_TUs, 2), dtype=np.float64)
+            w[:, 0] = 1.0
+            if self.rpos_target_tu_indices.size > 0:
+                valid = self.rpos_target_tu_indices[
+                    self.rpos_target_tu_indices < self.n_TUs
+                ]
+                w[valid, 0] = 0.0
+                w[valid, 1] = 1.0
+        row_sums = w.sum(axis=1, keepdims=True)
         row_sums[row_sums == 0] = 1.0
-        self.promoter_sigma_weights = self.promoter_sigma_weights / row_sums
+        return w / row_sums
 
-        assert len(self.sigma_factor_ids) == n_sigma
-        assert self.sigma_binding_affinities.size == n_sigma
-        assert self.sigma_activity_scaling.size == n_sigma
-        assert self.sigma_ppgpp_sensitivity.size == n_sigma
+    def _nM_to_molecules(self, K_nM: float, states) -> float:
+        """Convert nM dissociation constant to molecule-count units."""
+        cell_mass   = states["listeners"]["mass"]["cell_mass"] * units.fg
+        cell_volume = cell_mass / self.cell_density
+        return float(
+            (1e-9 * units.mol / units.L * self.n_avogadro * cell_volume).asNumber()
+        ) * K_nM
+
+    def _apply_sigma_competition(self, TU_index: np.ndarray, states) -> None:
+        """Scale self.promoter_init_probs by sigma holoenzyme fractions.
+
+        Implements Mauri & Klumpp (2014) Eq. 3-8:
+          1. Read RpoD and RpoS counts from bulk (fall back to defaults if absent)
+          2. Convert K_nM to molecule units using cell volume
+          3. Solve equilibrium holoenzyme fractions
+          4. Weight per-promoter probs by [w_RpoD, w_RpoS] · [f_RpoD, f_RpoS]
+          5. Re-normalise
+        """
+        E_total = float(counts(states["bulk"], self.inactive_RNAP_idx))
+        s70 = (float(counts(states["bulk"], self._rpod_idx))
+               if self._rpod_idx is not None else 5700.0)
+        sS  = (float(counts(states["bulk"], self._rpos_idx))
+               if self._rpos_idx is not None else 0.0)
+
+        K70 = self._nM_to_molecules(self._K_E70_nM, states)
+        KS  = self._nM_to_molecules(self._K_ES_nM,  states)
+
+        fractions = sigma_holoenzyme_fractions(E_total, s70, sS, K70, KS)
+        self.last_sigma_fractions = fractions
+
+        # per-promoter modulation: dot(weights[TU_index], fractions)
+        modulation = self._sigma_weights[TU_index, :].dot(fractions)
+        self.promoter_init_probs *= modulation
+
+        prob_sum = self.promoter_init_probs.sum()
+        if prob_sum > 0.0:
+            self.promoter_init_probs /= prob_sum
+        else:
+            n = len(self.promoter_init_probs)
+            self.promoter_init_probs = np.ones(n) / n
+
+    # ------------------------------------------------------------------
+    # ports_schema — identical to original
+    # ------------------------------------------------------------------
 
     def ports_schema(self):
         return {
@@ -323,71 +384,26 @@ class TranscriptInitiationSigma(PartitionedProcess):
             "timestep": {"_default": self.parameters["time_step"]},
         }
 
-    def _initialize_bulk_indices(self, states):
-        bulk_ids = states["bulk"]["id"]
-        self.ppgpp_idx = bulk_name_to_idx(self.ppgpp, bulk_ids)
-        self.inactive_RNAP_idx = bulk_name_to_idx(self.inactive_RNAP, bulk_ids)
-
-        self.sigma_factor_idxs = []
-        for sigma_id in self.sigma_factor_ids:
-            try:
-                idx = bulk_name_to_idx(sigma_id, bulk_ids)
-            except Exception:
-                idx = None
-            self.sigma_factor_idxs.append(idx)
-
-        if self.use_crl:
-            try:
-                self.crl_idx = bulk_name_to_idx(self.crl, bulk_ids)
-            except Exception:
-                self.crl_idx = None
-
-    def _get_sigma_activity(self, states, current_media_id, ppgpp_conc=None):
-        """
-        Compute effective sigma activity vector from:
-        - sigma abundance from bulk
-        - intrinsic sigma-core affinity
-        - optional sigma-specific scaling
-        - optional ppGpp sensitivity
-        - optional Crl boost of target sigma
-        """
-        n_sigma = len(self.sigma_factor_names)
-        sigma_counts = np.ones(n_sigma, dtype=np.float64)
-
-        for i, idx in enumerate(self.sigma_factor_idxs):
-            if idx is not None:
-                sigma_counts[i] = max(0.0, float(counts(states["bulk"], idx)))
-            else:
-                sigma_counts[i] = 1.0
-
-        sigma_effective = (
-            sigma_counts
-            * self.sigma_binding_affinities
-            * self.sigma_activity_scaling
-        )
-
-        if ppgpp_conc is not None:
-            ppgpp_scalar = float(ppgpp_conc.asNumber(units.mol / units.L))
-            sigma_effective *= np.exp(self.sigma_ppgpp_sensitivity * ppgpp_scalar)
-
-        if self.use_crl and self.crl_idx is not None and self.crl_target_sigma in self.sigma_factor_names:
-            crl_count = float(counts(states["bulk"], self.crl_idx))
-            target_idx = self.sigma_factor_names.index(self.crl_target_sigma)
-            sigma_effective[target_idx] *= (1.0 + self.crl_boost * crl_count)
-
-        sigma_sum = sigma_effective.sum()
-        if sigma_sum <= 0:
-            sigma_effective = np.ones(n_sigma, dtype=np.float64) / n_sigma
-        else:
-            sigma_effective /= sigma_sum
-
-        self.last_sigma_activity = sigma_effective.copy()
-        return sigma_effective
+    # ------------------------------------------------------------------
+    # calculate_request — original logic + sigma competition at the end
+    # ------------------------------------------------------------------
 
     def calculate_request(self, timestep, states):
+        # At first update, convert all strings to indices
         if self.ppgpp_idx is None:
-            self._initialize_bulk_indices(states)
+            bulk_ids = states["bulk"]["id"]
+            self.ppgpp_idx = bulk_name_to_idx(self.ppgpp, bulk_ids)
+            self.inactive_RNAP_idx = bulk_name_to_idx(self.inactive_RNAP, bulk_ids)
+            # sigma indices (None if molecule absent from this sim_data)
+            def _safe(mol_id):
+                try:
+                    return bulk_name_to_idx(mol_id, bulk_ids)
+                except Exception:
+                    return None
+            self._rpod_idx = _safe(self.rpod_id)
+            self._rpos_idx = _safe(self.rpos_id)
 
+        # Get all inactive RNA polymerases
         requests = {
             "bulk": [
                 (self.inactive_RNAP_idx, counts(states["bulk"], self.inactive_RNAP_idx))
@@ -404,13 +420,11 @@ class TranscriptInitiationSigma(PartitionedProcess):
                 cell_volume = cell_mass / self.cell_density
                 counts_to_molar = 1 / (self.n_avogadro * cell_volume)
                 ppgpp_conc = counts(states["bulk"], self.ppgpp_idx) * counts_to_molar
-
                 basal_prob, _ = self.synth_prob(ppgpp_conc, self.copy_number)
                 if self.trna_attenuation:
                     basal_prob[self.attenuated_rna_indices] += (
                         self.attenuation_adjustments
                     )
-
                 self.fracActiveRnap = self.get_rnap_active_fraction_from_ppGpp(
                     ppgpp_conc
                 )
@@ -420,37 +434,20 @@ class TranscriptInitiationSigma(PartitionedProcess):
                 basal_prob = self.basal_prob
                 self.fracActiveRnap = self.fracActiveRnapDict[current_media_id]
                 ppgpp_scale = 1
-                ppgpp_conc = None
 
-            promoter_base_probs = basal_prob[TU_index] + ppgpp_scale * np.multiply(
+            # Original probability calculation (verbatim)
+            self.promoter_init_probs = basal_prob[TU_index] + ppgpp_scale * np.multiply(
                 self.delta_prob_matrix[TU_index, :], bound_TF
             ).sum(axis=1)
 
             if len(self.genetic_perturbations) > 0:
-                self.promoter_init_probs = promoter_base_probs.copy()
                 self._rescale_initiation_probs(
                     self.genetic_perturbations["fixedRnaIdxs"],
                     self.genetic_perturbations["fixedSynthProbs"],
                     TU_index,
                 )
-                promoter_base_probs = self.promoter_init_probs.copy()
 
-            promoter_base_probs[promoter_base_probs < 0] = 0.0
-
-            sigma_activity = self._get_sigma_activity(
-                states, current_media_id, ppgpp_conc=ppgpp_conc
-            )
-            promoter_sigma_weights = self.promoter_sigma_weights[TU_index, :]
-            sigma_modulation = promoter_sigma_weights.dot(sigma_activity)
-
-            self.promoter_init_probs = promoter_base_probs * sigma_modulation
-
-            if self.promoter_init_probs.sum() <= 0:
-                self.promoter_init_probs = promoter_base_probs.copy()
-
-            if self.promoter_init_probs.sum() <= 0:
-                self.promoter_init_probs = np.ones_like(self.promoter_init_probs)
-
+            self.promoter_init_probs[self.promoter_init_probs < 0] = 0.0
             self.promoter_init_probs /= self.promoter_init_probs.sum()
 
             if not self.ppgpp_regulation:
@@ -463,18 +460,15 @@ class TranscriptInitiationSigma(PartitionedProcess):
                 is_rnap = np.isin(TU_index, self.idx_rnap)
                 is_fixed = is_trna | is_rrna | is_rprotein | is_rnap
 
-                if is_mrna.sum() > 0 and self.promoter_init_probs[is_mrna].sum() > 0:
-                    self.promoter_init_probs[is_mrna] *= (
-                        synthProbFractions["mRna"] / self.promoter_init_probs[is_mrna].sum()
-                    )
-                if is_trna.sum() > 0 and self.promoter_init_probs[is_trna].sum() > 0:
-                    self.promoter_init_probs[is_trna] *= (
-                        synthProbFractions["tRna"] / self.promoter_init_probs[is_trna].sum()
-                    )
-                if is_rrna.sum() > 0 and self.promoter_init_probs[is_rrna].sum() > 0:
-                    self.promoter_init_probs[is_rrna] *= (
-                        synthProbFractions["rRna"] / self.promoter_init_probs[is_rrna].sum()
-                    )
+                self.promoter_init_probs[is_mrna] *= (
+                    synthProbFractions["mRna"] / self.promoter_init_probs[is_mrna].sum()
+                )
+                self.promoter_init_probs[is_trna] *= (
+                    synthProbFractions["tRna"] / self.promoter_init_probs[is_trna].sum()
+                )
+                self.promoter_init_probs[is_rrna] *= (
+                    synthProbFractions["rRna"] / self.promoter_init_probs[is_rrna].sum()
+                )
 
                 self._rescale_initiation_probs(
                     np.concatenate((self.idx_rprotein, self.idx_rnap)),
@@ -489,11 +483,14 @@ class TranscriptInitiationSigma(PartitionedProcess):
 
                 assert self.promoter_init_probs[is_fixed].sum() < 1.0
 
-                if self.promoter_init_probs[~is_fixed].sum() > 0:
-                    scaleTheRestBy = (
-                        1.0 - self.promoter_init_probs[is_fixed].sum()
-                    ) / self.promoter_init_probs[~is_fixed].sum()
-                    self.promoter_init_probs[~is_fixed] *= scaleTheRestBy
+                scaleTheRestBy = (
+                    1.0 - self.promoter_init_probs[is_fixed].sum()
+                ) / self.promoter_init_probs[~is_fixed].sum()
+                self.promoter_init_probs[~is_fixed] *= scaleTheRestBy
+
+            # ---- sigma competition (new, applied after original logic) ----
+            self._apply_sigma_competition(TU_index, states)
+
         else:
             self.promoter_init_probs = np.zeros(
                 states["promoters"]["_entryState"].sum()
@@ -509,6 +506,10 @@ class TranscriptInitiationSigma(PartitionedProcess):
             self.variable_elongation,
         )
         return requests
+
+    # ------------------------------------------------------------------
+    # evolve_state — identical to original
+    # ------------------------------------------------------------------
 
     def evolve_state(self, timestep, states):
         update = {
@@ -649,14 +650,12 @@ class TranscriptInitiationSigma(PartitionedProcess):
 
         return update
 
-    def _calculateActivationProb(
-        self,
-        timestep,
-        fracActiveRnap,
-        rnaLengths,
-        rnaPolymeraseElongationRates,
-        synthProb,
-    ):
+    # ------------------------------------------------------------------
+    # helpers — identical to original
+    # ------------------------------------------------------------------
+
+    def _calculateActivationProb(self, timestep, fracActiveRnap, rnaLengths,
+                                  rnaPolymeraseElongationRates, synthProb):
         allTranscriptionTimes = 1.0 / rnaPolymeraseElongationRates * rnaLengths
         timesteps = (1.0 / (timestep * units.s) * allTranscriptionTimes).asNumber()
         allTranscriptionTimestepCounts = np.ceil(timesteps)
@@ -678,304 +677,67 @@ class TranscriptInitiationSigma(PartitionedProcess):
             * expectedTerminationRate
             / (1 - effectiveFracActiveRnap)
         )
-
         if activation_prob > 1:
             activation_prob = 1
-
         return activation_prob
 
     def _rescale_initiation_probs(self, fixed_indexes, fixed_synth_probs, TU_index):
         for idx, synth_prob in zip(fixed_indexes, fixed_synth_probs):
             fixed_mask = TU_index == idx
-            if fixed_mask.sum() > 0:
-                self.promoter_init_probs[fixed_mask] = synth_prob / fixed_mask.sum()
+            self.promoter_init_probs[fixed_mask] = synth_prob / fixed_mask.sum()
 
 
-def make_toy_rna_data():
-    return UnitStructArray(
+# ---------------------------------------------------------------------------
+# Test harness — identical to original transcript_initiation.py
+# ---------------------------------------------------------------------------
+
+def test_transcript_initiation_sigma(return_data=False):
+    def make_elongation_rates(random, base, time_step, variable_elongation=False):
+        size = 9
+        lengths = time_step * np.full(size, base, dtype=np.int64)
+        lengths = stochasticRound(random, lengths) if random else np.round(lengths)
+        return lengths.astype(np.int64)
+
+    rna_data = UnitStructArray(
         np.array(
             [
-                (
-                    "16SrRNA",
-                    0.002,
-                    45,
-                    [10, 11, 12, 12],
-                    13500,
-                    False,
-                    False,
-                    True,
-                    False,
-                    False,
-                    True,
-                    False,
-                    False,
-                    False,
-                    "16SrRNA",
-                    2e-4,
-                    0,
-                    True,
-                ),
-                (
-                    "23SrRNA",
-                    0.002,
-                    450,
-                    [100, 110, 120, 120],
-                    135000,
-                    False,
-                    False,
-                    True,
-                    False,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    "23SrRNA",
-                    2e-4,
-                    1000,
-                    True,
-                ),
-                (
-                    "5SrRNA",
-                    0.002,
-                    600,
-                    [150, 150, 150, 150],
-                    180000,
-                    False,
-                    False,
-                    True,
-                    False,
-                    False,
-                    False,
-                    True,
-                    False,
-                    False,
-                    "5SrRNA",
-                    2e-4,
-                    2000,
-                    True,
-                ),
-                (
-                    "rProtein",
-                    0.002,
-                    700,
-                    [175, 175, 175, 175],
-                    210000,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    True,
-                    False,
-                    "rProtein",
-                    2e-4,
-                    3000,
-                    False,
-                ),
-                (
-                    "RNAP",
-                    0.002,
-                    800,
-                    [200, 200, 200, 200],
-                    240000,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    True,
-                    "RNAP",
-                    2e-4,
-                    4000,
-                    False,
-                ),
-                (
-                    "housekeepingA",
-                    0.002,
-                    900,
-                    [225, 225, 225, 225],
-                    270000,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    "housekeepingA",
-                    2e-4,
-                    5000,
-                    True,
-                ),
-                (
-                    "housekeepingB",
-                    0.002,
-                    1200,
-                    [300, 300, 300, 300],
-                    360000,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    "housekeepingB",
-                    2e-4,
-                    6000,
-                    False,
-                ),
-                (
-                    "stressA",
-                    0.002,
-                    1400,
-                    [350, 350, 350, 350],
-                    420000,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    "stressA",
-                    2e-4,
-                    7000,
-                    False,
-                ),
-                (
-                    "stressB",
-                    0.002,
-                    1600,
-                    [400, 400, 400, 400],
-                    480000,
-                    True,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    False,
-                    "stressB",
-                    2e-4,
-                    8000,
-                    True,
-                ),
+                ("16SrRNA",  0.002,   45, [10,  11,  12,  12],    13500, False, False, True,  False, False, True,  False, False, False, "16SrRNA",  2e-4,    0, True),
+                ("23SrRNA",  0.002,  450, [100, 110, 120, 120],  135000, False, False, True,  False, True,  False, False, False, False, "23SrRNA",  2e-4, 1000, True),
+                ("5SrRNA",   0.002,  600, [150, 150, 150, 150],  180000, False, False, True,  False, False, False, True,  False, False, "5SrRNA",   2e-4, 2000, True),
+                ("rProtein", 0.002,  700, [175, 175, 175, 175],  210000, True,  False, False, False, False, False, False, True,  False, "rProtein", 2e-4, 3000, False),
+                ("RNAP",     0.002,  800, [200, 200, 200, 200],  240000, True,  False, False, False, False, False, False, False, True,  "RNAP",     2e-4, 4000, False),
+                ("miscProt", 0.002,  900, [225, 225, 225, 225],  270000, True,  False, False, False, False, False, False, False, False, "miscProt", 2e-4, 5000, True),
+                ("tRNA1",    0.002, 1200, [300, 300, 300, 300],  360000, False, False, False, True,  False, False, False, False, False, "tRNA1",    2e-4, 6000, False),
+                ("tRNA2",    0.002, 4000, [1000,1000,1000,1000],1200000, False, False, False, True,  False, False, False, False, False, "tRNA2",    2e-4, 7000, False),
+                ("tRNA3",    0.002, 7000, [1750,1750,1750,1750],2100000, False, False, False, True,  False, False, False, False, False, "tRNA3",    2e-4, 8000, True),
             ],
             dtype=[
-                ("id", "<U20"),
-                ("deg_rate", "<f8"),
-                ("length", "<i8"),
-                ("counts_ACGU", "<i8", (4,)),
-                ("mw", "<f8"),
-                ("is_mRNA", "?"),
-                ("is_miscRNA", "?"),
-                ("is_rRNA", "?"),
-                ("is_tRNA", "?"),
-                ("is_23S_rRNA", "?"),
-                ("is_16S_rRNA", "?"),
-                ("is_5S_rRNA", "?"),
-                ("is_ribosomal_protein", "?"),
-                ("is_RNAP", "?"),
-                ("gene_id", "<U20"),
-                ("Km_endoRNase", "<f8"),
-                ("replication_coordinate", "<i8"),
-                ("direction", "?"),
+                ("id", "<U15"), ("deg_rate", "<f8"), ("length", "<i8"),
+                ("counts_ACGU", "<i8", (4,)), ("mw", "<f8"),
+                ("is_mRNA", "?"), ("is_miscRNA", "?"), ("is_rRNA", "?"),
+                ("is_tRNA", "?"), ("is_23S_rRNA", "?"), ("is_16S_rRNA", "?"),
+                ("is_5S_rRNA", "?"), ("is_ribosomal_protein", "?"), ("is_RNAP", "?"),
+                ("gene_id", "<U8"), ("Km_endoRNase", "<f8"),
+                ("replication_coordinate", "<i8"), ("direction", "?"),
             ],
         ),
         {
-            "id": None,
-            "deg_rate": 1.0 / units.s,
-            "length": units.nt,
-            "counts_ACGU": units.nt,
-            "mw": units.g / units.mol,
-            "is_mRNA": None,
-            "is_miscRNA": None,
-            "is_rRNA": None,
-            "is_tRNA": None,
-            "is_23S_rRNA": None,
-            "is_16S_rRNA": None,
-            "is_5S_rRNA": None,
-            "is_ribosomal_protein": None,
-            "is_RNAP": None,
-            "gene_id": None,
+            "id": None, "deg_rate": 1.0 / units.s, "length": units.nt,
+            "counts_ACGU": units.nt, "mw": units.g / units.mol,
+            "is_mRNA": None, "is_miscRNA": None, "is_rRNA": None, "is_tRNA": None,
+            "is_23S_rRNA": None, "is_16S_rRNA": None, "is_5S_rRNA": None,
+            "is_ribosomal_protein": None, "is_RNAP": None, "gene_id": None,
             "Km_endoRNase": units.mol / units.L,
-            "replication_coordinate": None,
-            "direction": None,
+            "replication_coordinate": None, "direction": None,
         },
     )
-
-
-def make_elongation_rates(random, base, time_step, variable_elongation=False):
-    size = 9
-    lengths = time_step * np.full(size, base, dtype=np.int64)
-    lengths = stochasticRound(random, lengths) if random is not None else np.round(lengths)
-    return lengths.astype(np.int64)
-
-
-def build_sigma_test_config(condition="housekeeping"):
-    rna_data = make_toy_rna_data()
-
-    # Two sigma factors in toy model
-    sigma_factor_ids = ["RPO70-SIGMA[c]", "RPOS-SIGMA[c]"]
-    sigma_factor_names = ["RpoD", "RpoS"]
-
-    # Relative affinities: RpoD stronger than RpoS by default
-    sigma_binding_affinities = np.array([1.0, 0.35])
-
-    # TU x sigma weights
-    # first 5 mostly growth / core / housekeeping
-    # last 2 are strongly stress-associated
-    promoter_sigma_weights = np.array(
-        [
-            [0.95, 0.05],  # 16SrRNA
-            [0.95, 0.05],  # 23SrRNA
-            [0.95, 0.05],  # 5SrRNA
-            [0.90, 0.10],  # rProtein
-            [0.90, 0.10],  # RNAP
-            [0.85, 0.15],  # housekeepingA
-            [0.80, 0.20],  # housekeepingB
-            [0.20, 0.80],  # stressA
-            [0.10, 0.90],  # stressB
-        ],
-        dtype=np.float64,
-    )
-
-    if condition == "housekeeping":
-        bulk_sigma70 = 120
-        bulk_sigmaS = 8
-        bulk_crl = 0
-        seed = 0
-    elif condition == "stress":
-        bulk_sigma70 = 70
-        bulk_sigmaS = 60
-        bulk_crl = 25
-        seed = 1
-    else:
-        raise ValueError(f"Unknown condition: {condition}")
 
     test_config = {
         "fracActiveRnapDict": {"minimal": 0.2},
         "rnaLengths": np.array([x[2] for x in rna_data.fullArray()]),
         "rnaPolymeraseElongationRateDict": {"minimal": 50 * units.nt / units.s},
         "make_elongation_rates": make_elongation_rates,
-        "basal_prob": np.array(
-            [1e-7, 1e-7, 1e-7, 1e-7, 1e-6, 2e-6, 2e-6, 2e-6, 2e-6]
-        ),
+        "basal_prob": np.array([1e-7, 1e-7, 1e-7, 1e-7, 1e-6, 1e-6, 1e-6, 1e-5, 1e-5]),
         "delta_prob": {
             "deltaV": [-1e-3, -1e-5, -1e-6, 1e-7, 1e-6, 1e-6, 1e-5],
             "deltaI": [0, 1, 2, 3, 4, 5, 6],
@@ -983,86 +745,58 @@ def build_sigma_test_config(condition="housekeeping"):
             "shape": (9, 4),
         },
         "rna_data": rna_data,
-        "idx_rRNA": np.array([0, 1, 2]),
-        "idx_mRNA": np.array([3, 4, 5, 6, 7, 8]),
-        "idx_tRNA": np.array([], dtype=int),
+        "idx_16SrRNA": np.array([0]),
+        "idx_23SrRNA": np.array([1]),
+        "idx_5SrRNA":  np.array([2]),
+        "idx_rRNA":    np.array([0, 1, 2]),
+        "idx_mRNA":    np.array([3, 4, 5]),
+        "idx_tRNA":    np.array([6, 7, 8]),
         "idx_rprotein": np.array([3]),
-        "idx_rnap": np.array([4]),
-        "rnaSynthProbFractions": {"minimal": {"mRna": 0.85, "tRna": 0.0, "rRna": 0.15}},
+        "idx_rnap":    np.array([4]),
+        "rnaSynthProbFractions": {"minimal": {"mRna": 0.25, "tRna": 0.6, "rRna": 0.15}},
         "rnaSynthProbRProtein": {"minimal": np.array([0.06])},
         "rnaSynthProbRnaPolymerase": {"minimal": np.array([0.04])},
         "replication_coordinate": np.array([x[-2] for x in rna_data.fullArray()]),
         "transcription_direction": np.array([x[-1] for x in rna_data.fullArray()]),
         "inactive_RNAP": "APORNAP-CPLX[c]",
-        "seed": seed,
+        "seed": 0,
         "time_step": 2,
-        # sigma layer
-        "sigma_factor_ids": sigma_factor_ids,
-        "sigma_factor_names": sigma_factor_names,
-        "sigma_binding_affinities": sigma_binding_affinities,
-        "promoter_sigma_weights": promoter_sigma_weights,
-        "sigma_activity_scaling": np.array([1.0, 1.0]),
-        "sigma_ppgpp_sensitivity": np.array([0.0, 0.0]),
-        "use_crl": True,
-        "crl": "CRL[c]",
-        "crl_target_sigma": "RpoS",
-        "crl_boost": 0.03,
-        # extra initial bulk values
-        "_toy_bulk_sigma70": bulk_sigma70,
-        "_toy_bulk_sigmaS": bulk_sigmaS,
-        "_toy_bulk_crl": bulk_crl,
+        # sigma competition — RpoD-only by default (matches original behaviour)
+        "K_E70_nM": 1.0,
+        "K_ES_nM": 20.0,
+        "rpod_id": "RPOD-MONOMER[c]",
+        "rpos_id": "RPOS-MONOMER[c]",
     }
 
-    return test_config, rna_data
+    process = TranscriptInitiationSigma(test_config)
 
-
-def make_initial_state(config, rna_data):
     submass_dtypes = [
-        ("massDiff_DNA", "<f8"),
-        ("massDiff_mRNA", "<f8"),
-        ("massDiff_metabolite", "<f8"),
-        ("massDiff_miscRNA", "<f8"),
-        ("massDiff_nonspecific_RNA", "<f8"),
-        ("massDiff_protein", "<f8"),
-        ("massDiff_rRNA", "<f8"),
-        ("massDiff_tRNA", "<f8"),
+        ("massDiff_DNA", "<f8"), ("massDiff_mRNA", "<f8"),
+        ("massDiff_metabolite", "<f8"), ("massDiff_miscRNA", "<f8"),
+        ("massDiff_nonspecific_RNA", "<f8"), ("massDiff_protein", "<f8"),
+        ("massDiff_rRNA", "<f8"), ("massDiff_tRNA", "<f8"),
         ("massDiff_water", "<f8"),
     ]
     chromosome_dtypes = [
-        ("_entryState", "i1"),
-        ("_globalIndex", "<i8"),
-        ("division_time", "<f8"),
-        ("domain_index", "<i4"),
-        ("has_triggered_division", "?"),
-        ("unique_index", "<i8"),
+        ("_entryState", "i1"), ("_globalIndex", "<i8"),
+        ("division_time", "<f8"), ("domain_index", "<i4"),
+        ("has_triggered_division", "?"), ("unique_index", "<i8"),
     ]
     rna_dtypes = [
-        ("RNAP_index", "<i8"),
-        ("TU_index", "<i8"),
-        ("_entryState", "i1"),
-        ("_globalIndex", "<i8"),
-        ("can_translate", "?"),
-        ("is_full_transcript", "?"),
-        ("is_mRNA", "?"),
-        ("unique_index", "<i8"),
-        ("transcript_length", "<i8"),
+        ("RNAP_index", "<i8"), ("TU_index", "<i8"), ("_entryState", "i1"),
+        ("_globalIndex", "<i8"), ("can_translate", "?"),
+        ("is_full_transcript", "?"), ("is_mRNA", "?"),
+        ("unique_index", "<i8"), ("transcript_length", "<i8"),
     ]
     active_rnap_dtypes = [
-        ("_entryState", "i1"),
-        ("_globalIndex", "<i8"),
-        ("coordinates", "<i8"),
-        ("is_forward", "?"),
-        ("domain_index", "<i4"),
-        ("unique_index", "<i8"),
+        ("_entryState", "i1"), ("_globalIndex", "<i8"),
+        ("coordinates", "<i8"), ("is_forward", "?"),
+        ("domain_index", "<i4"), ("unique_index", "<i8"),
     ]
     promoter_dtypes = [
-        ("TU_index", "<i8"),
-        ("_entryState", "i1"),
-        ("_globalIndex", "<i8"),
-        ("bound_TF", "?", (4,)),
-        ("coordinates", "<i8"),
-        ("domain_index", "<i4"),
-        ("unique_index", "<i8"),
+        ("TU_index", "<i8"), ("_entryState", "i1"), ("_globalIndex", "<i8"),
+        ("bound_TF", "?", (4,)), ("coordinates", "<i8"),
+        ("domain_index", "<i4"), ("unique_index", "<i8"),
     ]
 
     initial_state = {
@@ -1072,32 +806,22 @@ def make_initial_state(config, rna_data):
                 ("APORNAP-CPLX[c]", 1000),
                 ("GUANOSINE-5DP-3DP[c]", 0),
                 ("ppGpp", 0),
-                ("RPO70-SIGMA[c]", config["_toy_bulk_sigma70"]),
-                ("RPOS-SIGMA[c]", config["_toy_bulk_sigmaS"]),
-                ("CRL[c]", config["_toy_bulk_crl"]),
+                ("RPOD-MONOMER[c]", 5700),
+                ("RPOS-MONOMER[c]", 0),
             ],
             dtype=[("id", "U40"), ("count", int)],
         ),
         "listeners": {"mass": {"cell_mass": 1000, "dry_mass": 350}},
     }
-
     unique_state = {
         "full_chromosome": MetadataArray(
-            np.array(
-                [
-                    (1, 0, 0, 0, False, 0) + (0,) * 9,
-                ],
-                dtype=chromosome_dtypes + submass_dtypes,
-            ),
-            1,
+            np.array([(1, 0, 0, 0, False, 0) + (0,) * 9],
+                     dtype=chromosome_dtypes + submass_dtypes), 1,
         ),
         "promoter": MetadataArray(
             np.array(
-                [
-                    (i, 1, i, [False] * 4, subdata["replication_coordinate"], 0, i)
-                    + (0,) * 9
-                    for i, subdata in enumerate(rna_data)
-                ],
+                [(i, 1, i, [False] * 4, subdata["replication_coordinate"], 0, i) + (0,) * 9
+                 for i, subdata in enumerate(rna_data)],
                 dtype=promoter_dtypes + submass_dtypes,
             ),
             len(rna_data),
@@ -1108,138 +832,121 @@ def make_initial_state(config, rna_data):
         ),
     }
     initial_state["unique"] = unique_state
-    return initial_state
 
-
-def test_transcript_initiation_sigma(condition="housekeeping", return_data=False):
-    config, rna_data = build_sigma_test_config(condition=condition)
-    transcript_initiation = TranscriptInitiationSigma(config)
-
-    initial_state = make_initial_state(config, rna_data)
     settings = {"total_time": 100, "initial_state": initial_state, "topology": TOPOLOGY}
-    data = simulate_process(transcript_initiation, settings)
+    data = simulate_process(process, settings)
 
+    # Assertions (same as original)
     bulk_timeseries = np.array(data["bulk"])
     inactive_RNAP = bulk_timeseries[:, 0]
     d_inactive_RNAP = inactive_RNAP[1:] - inactive_RNAP[:-1]
     d_active_RNAP = np.array(data["listeners"]["rnap_data"]["did_initialize"][1:])
     inits_by_TU = np.stack(data["listeners"]["rnap_data"]["rna_init_event"][1:])
 
-    assert monotonically_decreasing(inactive_RNAP), (
-        "Inactive RNAPs are not monotonically decreasing"
-    )
-    assert all_nonnegative(inactive_RNAP), "Inactive RNAPs fall below zero"
-    assert all_nonnegative(inits_by_TU), "Negative initiations (!?)"
-    assert all_nonnegative(d_active_RNAP), "One or more timesteps has decrease in active RNAPs"
+    assert monotonically_decreasing(inactive_RNAP)
+    assert all_nonnegative(inactive_RNAP)
+    assert all_nonnegative(inits_by_TU)
+    assert monotonically_decreasing(d_active_RNAP)
+    assert all_nonnegative(d_active_RNAP)
+    assert np.sum(d_active_RNAP) == np.sum(inits_by_TU)
+    np.testing.assert_array_equal(-d_inactive_RNAP, d_active_RNAP)
 
-    np.testing.assert_array_equal(
-        -d_inactive_RNAP,
-        d_active_RNAP,
-        "Depletion of inactive RNAPs does not match counts of RNAPs activated.",
+    rnap_inits     = inits_by_TU[:, test_config["idx_rnap"]]
+    rprotein_inits = inits_by_TU[:, test_config["idx_rprotein"]]
+
+    expected = np.array([
+        test_config["rnaSynthProbRProtein"]["minimal"][0],
+        test_config["rnaSynthProbRnaPolymerase"]["minimal"][0],
+        1,
+    ])
+    expected[2] -= expected[0] + expected[1]
+    expected *= np.sum(inits_by_TU)
+    actual = np.array([
+        np.sum(rprotein_inits),
+        np.sum(rnap_inits),
+        np.sum(inits_by_TU) - np.sum(rprotein_inits) - np.sum(rnap_inits),
+    ])
+    fixed_prob_test = chisquare(actual, f_exp=expected)
+    assert fixed_prob_test.pvalue > 0.05
+
+    RNA_dist = np.array([
+        np.sum(inits_by_TU[:, test_config["idx_mRNA"]]),
+        np.sum(inits_by_TU[:, test_config["idx_tRNA"]]),
+        np.sum(inits_by_TU[:, test_config["idx_rRNA"]]),
+    ])
+    RNA_dist = RNA_dist / RNA_dist.sum()
+    RNA_synth_prob_test = chisquare(
+        RNA_dist,
+        [v for v in test_config["rnaSynthProbFractions"]["minimal"].values()]
     )
+    assert RNA_synth_prob_test.pvalue > 0.05
 
     if return_data:
-        return config, data
+        return test_config, data
 
 
-def extract_summary(config, data):
-    inits_by_TU = np.stack(data["listeners"]["rnap_data"]["rna_init_event"][1:])
-    total_by_tu = np.sum(inits_by_TU, axis=0).astype(float)
-    total = total_by_tu.sum()
-    if total > 0:
-        frac_by_tu = total_by_tu / total
-    else:
-        frac_by_tu = np.zeros_like(total_by_tu)
-
-    names = [x["id"] for x in config["rna_data"]]
-    return names, total_by_tu, frac_by_tu
-
-
-def plot_condition_comparison(config_house, data_house, config_stress, data_stress):
-    os.makedirs("out/migration", exist_ok=True)
-
-    names_h, total_h, frac_h = extract_summary(config_house, data_house)
-    names_s, total_s, frac_s = extract_summary(config_stress, data_stress)
-
-    assert names_h == names_s
-    names = names_h
-    x = np.arange(len(names))
-    width = 0.38
-
-    plt.figure(figsize=(12, 5))
-    plt.bar(x - width / 2, frac_h, width=width, label="Housekeeping")
-    plt.bar(x + width / 2, frac_s, width=width, label="Stress")
-    plt.xticks(x, names, rotation=45, ha="right")
-    plt.ylabel("Fraction of total initiation events")
-    plt.title("Sigma-aware transcript initiation: housekeeping vs stress")
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig("out/migration/transcript_initiation_sigma_demo.png", dpi=200)
-    plt.close()
-
-
-def plot_timecourses(config, data, label):
-    os.makedirs("out/migration", exist_ok=True)
-
-    inits_by_TU = np.stack(data["listeners"]["rnap_data"]["rna_init_event"][1:])
-    synth_probs = np.array(data["listeners"]["rna_synth_prob"]["actual_rna_synth_prob"][1:])
-    time = np.array(data["time"][1:])
+def run_plot(config, data):
+    N = len(data["time"])
     timestep = config["time_step"]
-
-    plt.figure(figsize=(12, 8))
-
-    plt.subplot(2, 1, 1)
-    prev = np.zeros(len(time))
-    for tu in range(synth_probs.shape[1]):
-        plt.bar(time, synth_probs[:, tu], bottom=prev, width=timestep)
-        prev += synth_probs[:, tu]
-    plt.xlabel("Time (s)")
-    plt.ylabel("Synthesis probability")
-    plt.title(f"Theoretical synthesis probabilities over time: {label}")
-
-    plt.subplot(2, 1, 2)
-    prev = np.zeros(len(time))
-    for tu in range(inits_by_TU.shape[1]):
-        plt.bar(time, inits_by_TU[:, tu], bottom=prev, width=timestep)
-        prev += inits_by_TU[:, tu]
-    plt.xlabel("Time (s)")
-    plt.ylabel("Initiation counts")
-    plt.title(f"Initiation events over time: {label}")
-
-    plt.tight_layout()
-    plt.savefig(
-        f"out/migration/transcript_initiation_sigma_probabilities_{label}.png",
-        dpi=200,
+    inits_by_TU = np.stack(data["listeners"]["rnap_data"]["rna_init_event"][1:])
+    synth_probs = np.array(
+        data["listeners"]["rna_synth_prob"]["actual_rna_synth_prob"][1:]
     )
-    plt.close()
+
+    plt.subplot(2, 2, 1)
+    prev = np.zeros(N - 1)
+    for TU in range(synth_probs.shape[1]):
+        plt.bar(data["time"][1:], synth_probs[:, TU], bottom=prev, width=timestep)
+        prev += synth_probs[:, TU]
+    plt.xlabel("Time (s)")
+    plt.ylabel("Probability of Synthesis")
+    plt.title("Theoretical Synthesis Probabilities over Time")
+
+    plt.subplot(2, 2, 2)
+    probs = np.sum(inits_by_TU, axis=0) / np.sum(inits_by_TU)
+    prev = 0
+    for i in range(len(probs)):
+        prob = probs[i]
+        plt.bar([0], [prob], bottom=prev, width=1)
+        plt.text(i / len(probs) - 0.5, prev + prob / 2, config["rna_data"][i][0])
+        prev += prob
+    plt.tick_params(axis="x", which="both", bottom=False, top=False, labelbottom=False)
+    plt.ylabel("Probability")
+    plt.title("Actual Probability of Synthesis by TU")
+
+    plt.subplot(2, 2, 3)
+    prev = np.zeros(N - 1)
+    for TU in range(inits_by_TU.shape[1]):
+        plt.bar(data["time"][1:], inits_by_TU[:, TU], bottom=prev, width=timestep)
+        prev += inits_by_TU[:, TU]
+    plt.xlabel("Time (s)")
+    plt.ylabel("Transcripts")
+    plt.title("Transcripts over time, for all TUs")
+
+    plt.subplot(2, 2, 4)
+    grouped_inits = np.concatenate([
+        [np.sum(inits_by_TU[:, config["idx_tRNA"]], axis=1)],
+        [np.sum(inits_by_TU[:, config["idx_mRNA"]], axis=1)],
+        [np.sum(inits_by_TU[:, config["idx_rRNA"]], axis=1)],
+    ]).T
+    prev = np.zeros(N - 1)
+    for TU in range(grouped_inits.shape[1]):
+        plt.bar(data["time"][1:], grouped_inits[:, TU], bottom=prev, width=timestep)
+        prev += grouped_inits[:, TU]
+    plt.xlabel("Time (s)")
+    plt.ylabel("Transcripts")
+    plt.title("Transcripts over time by RNA type")
+    plt.legend(["tRNA", "mRNA", "rRNA"],
+               bbox_to_anchor=(1.05, 1), loc="upper left", borderaxespad=0.0)
+
+    plt.subplots_adjust(hspace=0.5, wspace=0.25)
+    plt.gcf().set_size_inches(10, 6)
+    plt.savefig("out/migration/transcript_initiation_sigma_toy.png")
 
 
 def main():
-    config_house, data_house = test_transcript_initiation_sigma(
-        condition="housekeeping", return_data=True
-    )
-    config_stress, data_stress = test_transcript_initiation_sigma(
-        condition="stress", return_data=True
-    )
-
-    plot_condition_comparison(config_house, data_house, config_stress, data_stress)
-    plot_timecourses(config_house, data_house, "housekeeping")
-    plot_timecourses(config_stress, data_stress, "stress")
-
-    names_h, total_h, frac_h = extract_summary(config_house, data_house)
-    _, total_s, frac_s = extract_summary(config_stress, data_stress)
-
-    print("\nTU initiation fractions")
-    print("=" * 60)
-    print(f"{'TU':20s} {'Housekeeping':>15s} {'Stress':>15s}")
-    print("-" * 60)
-    for name, fh, fs in zip(names_h, frac_h, frac_s):
-        print(f"{name:20s} {fh:15.4f} {fs:15.4f}")
-
-    print("\nSaved plots:")
-    print("  out/migration/transcript_initiation_sigma_demo.png")
-    print("  out/migration/transcript_initiation_sigma_probabilities_housekeeping.png")
-    print("  out/migration/transcript_initiation_sigma_probabilities_stress.png")
+    config, data = test_transcript_initiation_sigma(return_data=True)
+    run_plot(config, data)
 
 
 if __name__ == "__main__":

@@ -498,8 +498,8 @@ def run_vivarium_simulation():
     )
 
     # Run simulation with nutrient depletion
-    total_time = 600  # seconds
-    dt = 2.0
+    total_time = 2400  # seconds
+    dt = 10.0
 
     print(f"Simulating {total_time} seconds with dt={dt}s...")
 

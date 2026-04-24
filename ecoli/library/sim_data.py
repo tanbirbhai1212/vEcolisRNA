@@ -577,6 +577,10 @@ class LoadSimData:
         name_config_mapping = {
             "ecoli-tf-binding": self.get_tf_config,
             "ecoli-transcript-initiation": self.get_transcript_initiation_config,
+            "ecoli-transcript-initiation-sigma": self.get_transcript_initiation_config,
+            "ecoli-mauri-klumpp-transcript-initiation": self.get_mauri_klumpp_transcript_initiation_config,
+            "ecoli-sigma-factor-transcript-initiation": self.get_sigma_factor_transcript_initiation_config,
+            "ecoli-oxidative-stress": self.get_oxidative_stress_config,
             "ecoli-transcript-elongation": self.get_transcript_elongation_config,
             "ecoli-rna-degradation": self.get_rna_degradation_config,
             "ecoli-polypeptide-initiation": self.get_polypeptide_initiation_config,
@@ -698,6 +702,284 @@ class LoadSimData:
         }
 
         return tf_binding_config
+
+    def get_oxidative_stress_config(self, time_step=1):
+        """Config for OxidativeStress process.
+
+        Builds TU index arrays for OxyR and SoxRS regulated genes
+        from the cistron-TU mapping matrix.
+        """
+        tr  = self.sim_data.process.transcription
+        ctu = tr.cistron_tu_mapping_matrix   # sparse (n_cistrons, n_TUs)
+
+        def _tu_indices(cistron_idx):
+            return list(map(int, ctu[cistron_idx, :].nonzero()[1]))
+
+        # OxyR regulon TU indices
+        oxyr_cistrons  = [500, 498, 1340, 3010, 31, 1572, 1941, 2975, 1708]
+        soxrs_cistrons = [937, 938, 2728, 2876]
+
+        oxyr_tus  = []
+        soxrs_tus = []
+        for c in oxyr_cistrons:
+            oxyr_tus.extend(_tu_indices(c))
+        for c in soxrs_cistrons:
+            soxrs_tus.extend(_tu_indices(c))
+
+        return {
+            "time_step":              time_step,
+            "oxyr_tu_indices":        np.array(sorted(set(oxyr_tus)),  dtype=int),
+            "soxrs_tu_indices":       np.array(sorted(set(soxrs_tus)), dtype=int),
+            # All other parameters use process defaults (literature values)
+        }
+
+    def get_sigma_factor_transcript_initiation_config(self, time_step=1):
+        """Config for SigmaFactorTranscriptInitiation.
+
+        Builds a (n_TUs × 5) promoter_sigma_weights matrix mapping each TU
+        to [σ70, σ38, σ32, σ24, σ54] based on:
+          - ppGpp synth_prob response (exponential vs stationary phase)
+          - Literature regulon sizes (RegulonDB / EcoCyc)
+
+        Sigma assignment logic
+        ----------------------
+        σ38 (RpoS):  top 15% most ppGpp-upregulated mRNAs  → w_σ38 = 0.80
+        σ70 (RpoD):  bottom 50% ppGpp-response mRNAs       → w_σ70 = 0.90
+        Mixed mRNAs: middle 35%                             → w_σ70 = 0.60, w_σ38 = 0.30
+        rRNA/tRNA:   always σ70-only                        → w_σ70 = 1.00
+        Ribosomal protein TUs: σ70-dominant                → w_σ70 = 0.85
+        σ32 (RpoH):  heat shock — small weight on all mRNAs → w_σ32 = 0.05
+        σ24 (RpoE):  envelope stress — small weight         → w_σ24 = 0.03
+        σ54 (RpoN):  nitrogen — small weight                → w_σ54 = 0.02
+        """
+        base_cfg = self.get_transcript_initiation_config(time_step=time_step)
+
+        tr   = self.sim_data.process.transcription
+        n_TUs = len(tr.rna_data)
+        rna_arr = tr.rna_data.fullArray()
+        is_mRNA  = rna_arr["is_mRNA"].astype(bool)
+        is_rRNA  = rna_arr["is_rRNA"].astype(bool)
+        is_tRNA  = rna_arr["is_tRNA"].astype(bool)
+        is_rProt = rna_arr["includes_ribosomal_protein"].astype(bool)
+
+        try:
+            from wholecell.utils import units as _units
+            copy_fn = self.sim_data.process.replication.get_average_copy_number
+            sp_exp,  _ = tr.synth_prob_from_ppgpp(
+                1e-9  * _units.mol / _units.L, copy_fn)
+            sp_stat, _ = tr.synth_prob_from_ppgpp(
+                200e-6 * _units.mol / _units.L, copy_fn)
+            log2_fc = np.log2((sp_stat + 1e-12) / (sp_exp + 1e-12))
+
+            log2_mrna = log2_fc[is_mRNA]
+            thresh_rpos = np.percentile(log2_mrna, 85.0)   # top 15% → σ38
+            thresh_rpod = np.percentile(log2_mrna, 50.0)   # bottom 50% → σ70
+
+            # Initialise weight matrix: columns = [σ70, σ38, σ32, σ24, σ54]
+            w = np.zeros((n_TUs, 5), dtype=np.float64)
+
+            # σ38-dominant (stationary phase / stress genes)
+            rpos_mask = is_mRNA & (log2_fc >= thresh_rpos)
+            w[rpos_mask, 0] = 0.10   # σ70
+            w[rpos_mask, 1] = 0.80   # σ38
+            w[rpos_mask, 2] = 0.05   # σ32
+            w[rpos_mask, 3] = 0.03   # σ24
+            w[rpos_mask, 4] = 0.02   # σ54
+
+            # σ70-dominant (housekeeping)
+            rpod_mask = is_mRNA & (log2_fc <= thresh_rpod)
+            w[rpod_mask, 0] = 0.90   # σ70
+            w[rpod_mask, 1] = 0.05   # σ38
+            w[rpod_mask, 2] = 0.03   # σ32
+            w[rpod_mask, 3] = 0.01   # σ24
+            w[rpod_mask, 4] = 0.01   # σ54
+
+            # Mixed mRNAs (middle 35%)
+            mixed_mask = is_mRNA & (log2_fc > thresh_rpod) & (log2_fc < thresh_rpos)
+            w[mixed_mask, 0] = 0.60
+            w[mixed_mask, 1] = 0.30
+            w[mixed_mask, 2] = 0.05
+            w[mixed_mask, 3] = 0.03
+            w[mixed_mask, 4] = 0.02
+
+            # Ribosomal protein TUs: σ70-dominant
+            w[is_rProt, 0] = 0.85
+            w[is_rProt, 1] = 0.10
+            w[is_rProt, 2] = 0.03
+            w[is_rProt, 3] = 0.01
+            w[is_rProt, 4] = 0.01
+
+            # rRNA and tRNA: σ70-only
+            w[is_rRNA | is_tRNA, :] = 0.0
+            w[is_rRNA | is_tRNA, 0] = 1.0
+
+            # miscRNA and any unassigned TUs: default to σ70
+            unassigned = w.sum(axis=1) == 0.0
+            w[unassigned, 0] = 1.0
+
+            # Normalise rows
+            row_sums = w.sum(axis=1, keepdims=True)
+            row_sums[row_sums == 0.0] = 1.0
+            w /= row_sums
+
+        except Exception:
+            # Safe fallback: all σ70
+            w = np.zeros((n_TUs, 5), dtype=np.float64)
+            w[:, 0] = 1.0
+
+        base_cfg.update({
+            "promoter_sigma_weights":    w,
+            "sigma_ids": [
+                "RPOD-MONOMER[c]",
+                "RPOS-MONOMER[c]",
+                "RPOH-MONOMER[c]",
+                "RPOE-MONOMER[c]",
+                "RPON-MONOMER[c]",
+            ],
+            # Effective Kd values (nM) calibrated to reproduce in vivo holoenzyme
+            # fractions at exponential phase (Grigorova et al. 2006):
+            #   σ70 ~85%, σ38 ~5%, σ32 ~5%, σ24 ~3%, σ54 ~2%
+            # σ32 and σ24 are largely sequestered by DnaK/RseA in exponential phase
+            # (Guisbert et al. 2004, Ades et al. 1999), so their effective Kd is
+            # much higher than the bare binding constant.
+            # Values chosen to give correct fractions given actual molecule counts
+            # in this model (σ70~116, σ38~306, σ32~598, σ24~124, σ54~167).
+            "sigma_Kd_nM": np.array([1.0, 20.0, 50.0, 80.0, 100.0]),
+            # Sequestration fractions: fraction of each sigma that is FREE
+            # (not bound to anti-sigma or chaperones) in exponential phase.
+            # σ70: 1.0 (no sequestration)
+            # σ38: 0.3 (partially degraded by ClpXP, Klauck et al. 2001)
+            # σ32: 0.02 (95-98% sequestered by DnaK/DnaJ, Guisbert et al. 2004)
+            # σ24: 0.10 (sequestered by RseA, Ades et al. 1999)
+            # σ54: 0.05 (requires enhancer-binding proteins for activation,
+            #            Cannon et al. 1999; effective competition is low)
+            "sigma_free_fractions": np.array([1.0, 0.3, 0.02, 0.10, 0.05]),
+            "sigma_ppgpp_sensitivity": np.array([0.005, 0.0, 0.0, 0.0, 0.0]),
+        })
+        return base_cfg
+
+    def get_mauri_klumpp_transcript_initiation_config(self, time_step=1):
+        """Config for MauriKlumppTranscriptInitiation.
+
+        Extends get_transcript_initiation_config with:
+        - promoter_sigma_weights: (n_TUs, 2) array of [w_RpoD, w_RpoS] per TU,
+          derived from the ppGpp synth_prob response (stress-upregulated TUs
+          get RpoS weight; stress-downregulated TUs get RpoD weight).
+        - Mauri & Klumpp (2014) dissociation constants.
+        - ppGpp sensitivity and Crl/Rsd parameters.
+        """
+        base_cfg = self.get_transcript_initiation_config(time_step=time_step)
+
+        tr = self.sim_data.process.transcription
+        n_TUs = len(tr.rna_data)
+
+        # Build per-TU sigma weights from ppGpp response
+        # Top 15% most ppGpp-upregulated mRNAs → RpoS-dependent (Hengge 2009)
+        # rRNA/tRNA → always RpoD-driven
+        # Remaining mRNAs → RpoD-dominant with small RpoS component
+        try:
+            copy_number_func = self.sim_data.process.replication.get_average_copy_number
+            from wholecell.utils import units as _units
+            sp_low,  _ = tr.synth_prob_from_ppgpp(
+                1e-9  * _units.mol / _units.L, copy_number_func)
+            sp_high, _ = tr.synth_prob_from_ppgpp(
+                200e-6 * _units.mol / _units.L, copy_number_func)
+
+            log2_fc = np.log2((sp_high + 1e-12) / (sp_low + 1e-12))
+
+            rna_arr = tr.rna_data.fullArray()
+            is_mRNA = rna_arr["is_mRNA"]
+            is_rRNA = rna_arr["is_rRNA"]
+            is_tRNA = rna_arr["is_tRNA"]
+
+            # Threshold: top 15% most ppGpp-upregulated mRNAs = RpoS regulon
+            # (Hengge 2009 Nat Rev Microbiol: ~500 genes, ~15% of mRNAs)
+            log2_mrna = log2_fc[is_mRNA]
+            threshold = np.percentile(log2_mrna, 85.0)  # top 15%
+
+            w_rpos = np.zeros(n_TUs)
+            w_rpod = np.ones(n_TUs)
+
+            # RpoS-dominant: top 15% ppGpp-upregulated mRNAs → w_RpoS = 0.8
+            rpos_mask = is_mRNA & (log2_fc >= threshold)
+            w_rpos[rpos_mask] = 0.8
+            w_rpod[rpos_mask] = 0.2
+
+            # Housekeeping mRNAs: small RpoS component (10%)
+            house_mask = is_mRNA & (log2_fc < threshold)
+            w_rpos[house_mask] = 0.1
+            w_rpod[house_mask] = 0.9
+
+            # rRNA and tRNA: always RpoD-only
+            w_rpos[is_rRNA | is_tRNA] = 0.0
+            w_rpod[is_rRNA | is_tRNA] = 1.0
+
+            promoter_sigma_weights = np.column_stack([w_rpod, w_rpos])
+        except Exception:
+            # Fallback: all RpoD (safe default, matches original behaviour)
+            promoter_sigma_weights = np.zeros((n_TUs, 2))
+            promoter_sigma_weights[:, 0] = 1.0
+
+        # ---------------------------------------------------------------
+        # OxyR regulon TU indices (Zheng et al. 2001 Science)
+        # katG(EG10511), katE(EG10510), ahpC(EG10027), ahpF(EG10028),
+        # dps(EG10247), grxA(EG10412), trxC(EG11280)
+        # SoxRS regulon TU indices (Pomposiello & Demple 2001)
+        # sodA(EG10954), sodB(EG10955), zwf(EG11221), fumC(EG10328),
+        # nfo(EG10656)
+        # ---------------------------------------------------------------
+        oxyr_gene_ids  = ["EG10511", "EG10510", "EG10027", "EG10028",
+                          "EG10247", "EG10412", "EG11280"]
+        soxrs_gene_ids = ["EG10954", "EG10955", "EG11221", "EG10328",
+                          "EG10656"]
+
+        try:
+            cis_arr   = tr.cistron_data.fullArray()
+            gene_ids  = np.array([str(g) for g in cis_arr["gene_id"]])
+            cis_tu    = tr.cistron_tu_mapping_matrix   # (n_cis, n_TU)
+
+            def _gene_to_tu(gids):
+                tu_set = set()
+                for g in gids:
+                    cis_idxs = np.where(gene_ids == g)[0]
+                    for ci in cis_idxs:
+                        tu_idxs = np.where(cis_tu[ci].toarray().flatten() > 0)[0]
+                        tu_set.update(tu_idxs.tolist())
+                return np.array(sorted(tu_set), dtype=int)
+
+            import scipy.sparse as _sp
+            if not _sp.issparse(cis_tu):
+                cis_tu = _sp.csr_matrix(cis_tu)
+
+            oxyr_tu_idx  = _gene_to_tu(oxyr_gene_ids)
+            soxrs_tu_idx = _gene_to_tu(soxrs_gene_ids)
+        except Exception:
+            oxyr_tu_idx  = np.array([], dtype=int)
+            soxrs_tu_idx = np.array([], dtype=int)
+
+        base_cfg.update({
+            # Sigma weights derived from ppGpp response
+            "promoter_sigma_weights": promoter_sigma_weights,
+            "rpos_target_tu_indices": np.array([], dtype=int),  # weights handle this
+            # OxyR / SoxRS regulon TU indices
+            "oxyr_target_tu_indices":  oxyr_tu_idx,
+            "soxrs_target_tu_indices": soxrs_tu_idx,
+            # Mauri & Klumpp (2014) Table 1/2 dissociation constants
+            "K_E70_nM": 1.0,
+            "K_ES_nM": 20.0,
+            # Rsd anti-sigma (Jishage & Ishihama 1998)
+            "Kd_rsd_nM": 100.0,
+            # ppGpp weakening of RpoD affinity (Jishage et al. 2002)
+            "ppgpp_K_E70_sensitivity": 0.005,
+            # Crl activation of RpoS (Bougdour et al. 2004)
+            "K_crl_molecules": 500.0,
+            # Molecule IDs
+            "rpod_id": "RPOD-MONOMER[c]",
+            "rpos_id": "RPOS-MONOMER[c]",
+            "crl_id": "CRL[c]",
+            "rsd_id": "RSD-MONOMER[c]",
+        })
+        return base_cfg
 
     def get_transcript_initiation_config(self, time_step=1):
         transcript_initiation_config = {

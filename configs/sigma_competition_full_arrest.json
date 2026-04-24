@@ -1,0 +1,55 @@
+{
+  "experiment_id": "sigma_competition_full_arrest",
+  "suffix_time": false,
+  "description": "Sigma factor competition under full growth arrest: ppGpp clamped at 2,000,000 molecules (~2516 uM), giving ~88% reduction in fracActiveRnap via 1/sqrt(1 + ppGpp/Km) model. RpoS elevated to 3000 molecules. Models stationary phase entry with near-complete transcription shutdown.",
+  "sim_data_path": null,
+  "parca_options": {
+    "cpus": 4
+  },
+  "emitter": "parquet",
+  "emitter_arg": {
+    "out_dir": "out"
+  },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "initial_state_overrides": ["overrides/sigma_stress_full_arrest"],
+  "add_processes": ["ecoli-ppgpp-sustained-stress"],
+  "swap_processes": {
+    "ecoli-transcript-initiation": "ecoli-transcript-initiation-sigma"
+  },
+  "process_configs": {
+    "ecoli-transcript-initiation-sigma": {
+      "K_E70_nM": 1.0,
+      "K_ES_nM": 20.0,
+      "rpod_id": "RPOD-MONOMER[c]",
+      "rpos_id": "RPOS-MONOMER[c]",
+      "ppgpp_regulation": true
+    },
+    "ecoli-ppgpp-sustained-stress": {
+      "ppgpp_id": "GUANOSINE-5DP-3DP[c]",
+      "target_count": 2000000,
+      "rpos_id": "RPOS-MONOMER[c]",
+      "rpos_target_count": 3000
+    }
+  },
+  "topology": {
+    "ecoli-ppgpp-sustained-stress": {
+      "bulk": ["bulk"],
+      "timestep": ["timestep"]
+    }
+  },
+  "flow": {
+    "ecoli-transcript-initiation-sigma": [["ecoli-tf-binding"]],
+    "ecoli-ppgpp-sustained-stress": [["ecoli-tf-binding"]]
+  },
+  "analysis_options": {
+    "single": {
+      "mass_fraction_summary": {},
+      "sigma_competition_analysis": {},
+      "sigma_competition_dynamic": {},
+      "rrna_dynamics": {}
+    }
+  }
+}

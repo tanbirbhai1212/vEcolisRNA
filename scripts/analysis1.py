@@ -60,20 +60,7 @@ COLORS = ["#%02x%02x%02x" % (color[0], color[1], color[2]) for color in COLORS_2
 # Common metabolites and proteins in E. coli
 common_molecules = [
       # ATP in cytosol
-    "OXYS-RNA[c]",  # GTP in cytosol
-      # Cysteine in cytosol
-    "6S-RNA[c]",  # Methionine in cytosol
-      # Arginine in cytosol
-
-    "SPOT-MONOMER[c]",
-    "RNA0-141[c]",
-    "RPOS-MONOMER[c]",
-    "RPRA-RNA[c]",
-    "SRAJ-RNA[c]",
-    "RNA0-282[c]",
-    "TU0-14004[c]",
-    "CPLX0-3962[c]",
-    "CPLX0-3953[c]",
+    "EG11092-MONOMER[c]",
 
 
 ]
@@ -126,7 +113,7 @@ for molecule in existing_molecules:
 
 plt.xlabel("Time (min)")
 plt.ylabel("Normalized Abundance")
-plt.title("Molecule Dynamics (normalized to initial value)")
+plt.title("Molecule Dynamics of crl (normalized to initial value)")
 plt.legend(bbox_to_anchor=(1.05, 1), loc=2)
 plt.grid(True, linestyle='--', alpha=0.7)
 plt.tight_layout()
@@ -141,7 +128,7 @@ for molecule in existing_molecules:
 
 plt.xlabel("Time (min)")
 plt.ylabel("Molecule Count")
-plt.title("Molecule Dynamics (absolute counts)")
+plt.title("Molecule Dynamics of crl (absolute counts)")
 plt.legend(bbox_to_anchor=(1.05, 1), loc=2)
 plt.grid(True, linestyle='--', alpha=0.7)
 plt.tight_layout()
@@ -150,8 +137,8 @@ plt.tight_layout()
 outdir = "out/plots"
 os.makedirs(outdir, exist_ok=True)
 plt.figure(1)
-plt.savefig(os.path.join(outdir, "molecule_dynamics_normalized.png"), dpi=300)
+plt.savefig(os.path.join(outdir, "molecule_dynamics_normalized of crl crl.png"), dpi=300)
 plt.figure(2)
-plt.savefig(os.path.join(outdir, "molecule_dynamics_absolute.png"), dpi=300)
+plt.savefig(os.path.join(outdir, "molecule_dynamics_absolute of crl.png"), dpi=300)
 
 plt.show()

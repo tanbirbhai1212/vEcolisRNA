@@ -1,0 +1,43 @@
+{
+  "experiment_id": "mauri_klumpp_sigma_competition",
+  "suffix_time": false,
+  "description": "Whole-cell simulation with full Mauri & Klumpp (2014) sigma factor competition model. Includes ppGpp modulation of RpoD affinity (Jishage et al. 2002), Crl activation of RpoS (Bougdour et al. 2004), and Rsd anti-sigma sequestration (Jishage & Ishihama 1998).",
+  "sim_data_path": null,
+  "parca_options": {
+    "cpus": 4
+  },
+  "emitter": "parquet",
+  "emitter_arg": {
+    "out_dir": "out"
+  },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "swap_processes": {
+    "ecoli-transcript-initiation": "ecoli-mauri-klumpp-transcript-initiation"
+  },
+  "process_configs": {
+    "ecoli-mauri-klumpp-transcript-initiation": {
+      "K_E70_nM": 1.0,
+      "K_ES_nM": 20.0,
+      "Kd_rsd_nM": 100.0,
+      "ppgpp_K_E70_sensitivity": 0.005,
+      "K_crl_molecules": 500.0,
+      "rpod_id": "RPOD-MONOMER[c]",
+      "rpos_id": "RPOS-MONOMER[c]",
+      "crl_id": "CRL[c]",
+      "rsd_id": "RSD-MONOMER[c]"
+    }
+  },
+  "flow": {
+    "ecoli-mauri-klumpp-transcript-initiation": [["ecoli-tf-binding"]]
+  },
+  "analysis_options": {
+    "single": {
+      "mass_fraction_summary": {},
+      "sigma_competition_analysis": {},
+      "sigma_competition_dynamic": {}
+    }
+  }
+}

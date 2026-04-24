@@ -36,7 +36,7 @@ sns.set_style("whitegrid")
 # Simulation Functions
 # =============================================================================
 
-def simulate_stationary_phase_transition(duration=2400, dt=40):
+def simulate_stationary_phase_transition(duration=2400, dt=10):
     """
     Simulate stationary phase transition with nutrient depletion.
 
@@ -428,7 +428,7 @@ def main():
     print(f"\nOutput directory: {OUTPUT_DIR}")
 
     # Run simulation
-    df = simulate_stationary_phase_transition(duration=2400, dt=40)
+    df = simulate_stationary_phase_transition(duration=2400, dt=10)
 
     # Generate all plots
     plot_time_course(df, OUTPUT_DIR)

@@ -204,6 +204,7 @@ profiles {
             }
             executor = 'local'
             errorStrategy = 'ignore'
+            beforeScript = "source /Users/nayamatkhantanvir/Desktop/vEcolisRNA/.venv/bin/activate"
         }
     }
 }

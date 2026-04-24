@@ -1,0 +1,22 @@
+{
+  "experiment_id": "sigma_factor_transcript_wcm",
+  "suffix_time": false,
+  "description": "Sigma-factor-based transcript initiation: 5 sigma factors (σ70, σ38, σ32, σ24, σ54) competing for core RNAP. Promoters mapped to sigma factors from ppGpp response. Handles exponential and stationary phase automatically.",
+  "sim_data_path": null,
+  "parca_options": { "cpus": 4 },
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out" },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "swap_processes": {
+    "ecoli-transcript-initiation": "ecoli-sigma-factor-transcript-initiation"
+  },
+  "flow": {
+    "ecoli-sigma-factor-transcript-initiation": [["ecoli-tf-binding"]]
+  },
+  "analysis_options": {
+    "single": { "mass_fraction_summary": {} }
+  }
+}

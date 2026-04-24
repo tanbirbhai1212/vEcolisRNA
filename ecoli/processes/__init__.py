@@ -61,9 +61,16 @@ from ecoli.processes.global_clock import GlobalClock
 from ecoli.processes.antibiotics.murein_division import MureinDivision
 from ecoli.processes.bulk_timeline import BulkTimelineProcess
 
-#new
-from ecoli.processes.RpoS_based_transcript_initiation import TranscriptInitiation
-from ecoli.processes.stationary_phase_transcript_initiation import TranscriptInitiationRpoS
+from ecoli.processes.sigma_competition_process import SigmaFactorCompetition
+from ecoli.processes.new_transcript_initiation_toy import TranscriptInitiationSigma
+from ecoli.processes.mauri_klumpp_transcript_initiation import MauriKlumppTranscriptInitiation
+from ecoli.processes.sigma_factor_transcript_initiation import SigmaFactorTranscriptInitiation
+from ecoli.processes.oxidative_stress import OxidativeStress
+from ecoli.processes.ppgpp_sustained_stress import PpGppSustainedStress
+from ecoli.processes.transcript_initiation_osmotic_stress import (
+    TranscriptInitiationOsmoticStress,
+    OsmoticStressController,
+)
 
 
 # add to registry
@@ -110,15 +117,14 @@ process_registry.register(MediaUpdate.name, MediaUpdate)
 # auxiliary processes
 process_registry.register(Chemostat.name, Chemostat)
 
-#sigma_factor_based_transcription_process
-process_registry.register(
-    TranscriptInitiation.name,
-    TranscriptInitiation)
-#new
-process_registry.register(
-    TranscriptInitiationRpoS.name,
-    TranscriptInitiationRpoS
-)
+process_registry.register(SigmaFactorCompetition.name, SigmaFactorCompetition)
+process_registry.register(TranscriptInitiationSigma.name, TranscriptInitiationSigma)
+process_registry.register(MauriKlumppTranscriptInitiation.name, MauriKlumppTranscriptInitiation)
+process_registry.register(SigmaFactorTranscriptInitiation.name, SigmaFactorTranscriptInitiation)
+process_registry.register(OxidativeStress.name, OxidativeStress)
+process_registry.register(PpGppSustainedStress.name, PpGppSustainedStress)
+process_registry.register(TranscriptInitiationOsmoticStress.name, TranscriptInitiationOsmoticStress)
+process_registry.register(OsmoticStressController.name, OsmoticStressController)
 
 
 # antibiotic processes

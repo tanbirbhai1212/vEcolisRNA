@@ -1,0 +1,27 @@
+{
+  "experiment_id": "ox_chal_ppgpp",
+  "suffix_time": false,
+  "description": "H2O2 challenge (100 µM/s external). ppGpp-growth coupling: H2O2 → ppGpp synthesis → RNAP inhibition → growth reduction.",
+  "sim_data_path": null,
+  "parca_options": { "cpus": 4 },
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out" },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "add_processes": ["ecoli-oxidative-stress"],
+  "process_configs": {
+    "ecoli-oxidative-stress": {
+      "external_h2o2_uM": 100.0
+    }
+  },
+  "topology": {
+    "ecoli-oxidative-stress": {
+      "bulk": ["bulk"],
+      "bulk_total": ["bulk"],
+      "listeners": ["listeners"],
+      "timestep": ["timestep"]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "experiment_id": "ox_base_ppgpp",
+  "suffix_time": false,
+  "description": "Baseline aerobic growth with oxidative stress process. Endogenous H2O2 only (14 µM/s). ppGpp-growth coupling enabled.",
+  "sim_data_path": null,
+  "parca_options": { "cpus": 4 },
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out" },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "add_processes": ["ecoli-oxidative-stress"],
+  "topology": {
+    "ecoli-oxidative-stress": {
+      "bulk": ["bulk"],
+      "bulk_total": ["bulk"],
+      "listeners": ["listeners"],
+      "timestep": ["timestep"]
+    }
+  }
+}

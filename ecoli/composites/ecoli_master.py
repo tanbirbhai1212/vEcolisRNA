@@ -10,6 +10,7 @@ steps, topology, and initial state of the E. coli whole cell model.
 
 from copy import deepcopy
 from typing import Any, Optional
+import os
 import warnings
 
 # vivarium-core
@@ -165,7 +166,11 @@ class Ecoli(Composer):
                 initial_state = self.load_sim_data.generate_initial_state()
             else:
                 initial_state = get_state_from_file(
-                    path=f"data/{initial_state_file}.json"
+                    path=os.path.join(
+                        os.path.dirname(os.path.dirname(os.path.dirname(
+                            os.path.abspath(__file__)))),
+                        "data", f"{initial_state_file}.json"
+                    )
                 )
 
         # Load first agent state in a division-enabled save state by default
@@ -185,7 +190,13 @@ class Ecoli(Composer):
                 for row_id, bulk_id in enumerate(initial_state["bulk"]["id"])
             }
         for override_file in initial_state_overrides:
-            override = get_state_from_file(path=f"data/{override_file}.json")
+            override = get_state_from_file(
+                path=os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.dirname(
+                        os.path.abspath(__file__)))),
+                    "data", f"{override_file}.json"
+                )
+            )
             # Apply bulk overrides of the form {molecule: count} to Numpy array
             bulk_overrides = override.pop("bulk", {})
             initial_state["bulk"].flags.writeable = True

@@ -1,0 +1,16 @@
+{
+  "experiment_id": "original_transcript_wcm",
+  "suffix_time": false,
+  "description": "Original TranscriptInitiation in whole-cell model. Baseline for comparison with sigma-factor-based model.",
+  "sim_data_path": null,
+  "parca_options": { "cpus": 4 },
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out" },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "analysis_options": {
+    "single": { "mass_fraction_summary": {} }
+  }
+}
