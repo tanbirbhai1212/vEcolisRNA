@@ -62,7 +62,6 @@ from ecoli.processes.antibiotics.murein_division import MureinDivision
 from ecoli.processes.bulk_timeline import BulkTimelineProcess
 
 from ecoli.processes.sigma_competition_process import SigmaFactorCompetition
-from ecoli.processes.new_transcript_initiation_toy import TranscriptInitiationSigma
 from ecoli.processes.mauri_klumpp_transcript_initiation import MauriKlumppTranscriptInitiation
 from ecoli.processes.sigma_factor_transcript_initiation import SigmaFactorTranscriptInitiation
 from ecoli.processes.oxidative_stress import OxidativeStress
@@ -118,7 +117,6 @@ process_registry.register(MediaUpdate.name, MediaUpdate)
 process_registry.register(Chemostat.name, Chemostat)
 
 process_registry.register(SigmaFactorCompetition.name, SigmaFactorCompetition)
-process_registry.register(TranscriptInitiationSigma.name, TranscriptInitiationSigma)
 process_registry.register(MauriKlumppTranscriptInitiation.name, MauriKlumppTranscriptInitiation)
 process_registry.register(SigmaFactorTranscriptInitiation.name, SigmaFactorTranscriptInitiation)
 process_registry.register(OxidativeStress.name, OxidativeStress)

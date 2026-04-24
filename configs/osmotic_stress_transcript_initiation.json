@@ -1,0 +1,54 @@
+{
+  "experiment_id": "osmotic_stress_transcript_initiation",
+  "suffix_time": false,
+  "description": "Osmotic stress experiment: RpoS and ppGpp are clamped at stress-level counts by OsmoticStressController. The standard transcript-initiation process is swapped for TranscriptInitiationOsmoticStress, which applies sigma-factor competition (RpoD vs RpoS), a fold-change boost for osmotic-stress-responsive TUs, and a reduced RNAP elongation rate to model cytoplasmic crowding.",
+  "sim_data_path": null,
+  "parca_options": {
+    "cpus": 4
+  },
+  "emitter": "parquet",
+  "emitter_arg": {
+    "out_dir": "out"
+  },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "add_processes": ["ecoli-osmotic-stress-controller"],
+  "swap_processes": {
+    "ecoli-transcript-initiation": "ecoli-transcript-initiation-osmotic-stress"
+  },
+  "process_configs": {
+    "ecoli-transcript-initiation-osmotic-stress": {
+      "rpod_id": "RPOD-MONOMER[c]",
+      "rpos_id": "RPOS-MONOMER[c]",
+      "K_E70_nM": 1.0,
+      "K_ES_nM": 20.0,
+      "osmotic_stress_tu_indices": [],
+      "osmotic_stress_fold_change": 3.0,
+      "elongation_rate_scale": 0.85,
+      "ppgpp_regulation": true
+    },
+    "ecoli-osmotic-stress-controller": {
+      "ppgpp_id": "GUANOSINE-5DP-3DP[c]",
+      "ppgpp_target_count": 150000,
+      "rpos_id": "RPOS-MONOMER[c]",
+      "rpos_target_count": 1000
+    }
+  },
+  "topology": {
+    "ecoli-osmotic-stress-controller": {
+      "bulk": ["bulk"],
+      "timestep": ["timestep"]
+    }
+  },
+  "flow": {
+    "ecoli-transcript-initiation-osmotic-stress": [["ecoli-tf-binding"]],
+    "ecoli-osmotic-stress-controller": [["ecoli-tf-binding"]]
+  },
+  "analysis_options": {
+    "single": {
+      "mass_fraction_summary": {}
+    }
+  }
+}

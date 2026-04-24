@@ -54,32 +54,42 @@ def plot(
         k: cast(float, (mass_data[v] / mass_data["listeners__mass__dry_mass"]).mean())
         for k, v in mass_columns.items()
     }
-    new_columns = {
-        "Time (min)": (mass_data["time"] - mass_data["time"].min()) / 60,
-        **{
-            f"{k} ({fractions[k]:.3f})": mass_data[v] / mass_data[v][0]
-            for k, v in mass_columns.items()
-        },
-    }
-    mass_fold_change_df = pl.DataFrame(new_columns)
 
-    # Altair requires long form data (also no periods in column names)
-    melted_df = mass_fold_change_df.melt(
-        id_vars="Time (min)",
-        variable_name="Submass",
-        value_name="Mass (normalized by t = 0 min)",
-    )
+    import numpy as np
+
+    # Build long-form df with raw mass values (fg) and log10
+    rows = []
+    time_min = ((mass_data["time"] - mass_data["time"].min()) / 60).to_list()
+    for k, col in mass_columns.items():
+        label = f"{k} ({fractions[k]:.3f})"
+        vals = mass_data[col].to_list()
+        for t, v in zip(time_min, vals):
+            log_v = float(np.log10(v)) if v > 0 else None
+            rows.append({
+                "Time (min)": t,
+                "Mass (fg)": v,
+                "log10(Mass / fg)": log_v,
+                "Submass": label,
+            })
+    melted_df = pl.DataFrame(rows)
 
     chart = (
         alt.Chart(melted_df)
         .mark_line()
         .encode(
             x=alt.X("Time (min):Q", title="Time (min)"),
-            y=alt.Y("Mass (normalized by t = 0 min):Q"),
+            y=alt.Y(
+                "log10(Mass / fg):Q",
+                title="log₁₀(Mass / fg)",
+            ),
             color=alt.Color("Submass:N", scale=alt.Scale(range=COLORS)),
+            tooltip=["Submass:N", "Time (min):Q",
+                     "Mass (fg):Q", "log10(Mass / fg):Q"],
         )
         .properties(
-            title="Biomass components (average fraction of total dry mass in parentheses)"
+            title="Biomass components — log₁₀ scale (average fraction of dry mass in parentheses)",
+            width=700,
+            height=400,
         )
     )
     chart.save(os.path.join(outdir, "mass_fraction_summary.html"))

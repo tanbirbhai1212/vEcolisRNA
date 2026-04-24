@@ -269,7 +269,135 @@ def plot(
             sigma_df.write_csv(os.path.join(outdir, "sigma_fractions.csv"))
 
     # ------------------------------------------------------------------
-    # 4. Inactive RNAP pool over time
+    # 4. ppGpp concentration over time
+    # ------------------------------------------------------------------
+    if sim_data_path:
+        ppgpp_idx = _bulk_idx("GUANOSINE-5DP-3DP[c]")
+        if ppgpp_idx is not None and not bulk_df.is_empty():
+            ppgpp_time = ((bulk_df["time"] - bulk_df["time"].min()) / 60).to_list()
+            ppgpp_counts = [float(row[ppgpp_idx]) for row in bulk_df["bulk"].to_list()]
+
+            # Convert counts to µM using average cell volume (1.32 fL)
+            N_A = 6.022e23
+            V   = 1.32e-15   # L
+            ppgpp_uM = [c / (N_A * V) * 1e6 for c in ppgpp_counts]
+
+            ppgpp_df = pl.DataFrame({
+                "Time (min)": ppgpp_time,
+                "ppGpp (µM)": ppgpp_uM,
+                "ppGpp (molecules)": ppgpp_counts,
+            })
+            ppgpp_df.write_csv(os.path.join(outdir, "ppgpp_timecourse.csv"))
+
+            chart_ppgpp = (
+                alt.Chart(ppgpp_df)
+                .mark_line(color="#E65100")
+                .encode(
+                    x=alt.X("Time (min):Q"),
+                    y=alt.Y("ppGpp (µM):Q", title="ppGpp concentration (µM)"),
+                    tooltip=["Time (min):Q", "ppGpp (µM):Q", "ppGpp (molecules):Q"],
+                )
+                .properties(
+                    title="ppGpp Concentration Over Time (stringent response alarmone)",
+                    width=600,
+                    height=250,
+                )
+            )
+            chart_ppgpp.save(os.path.join(outdir, "ppgpp_timecourse.html"))
+
+    # ------------------------------------------------------------------
+    # 6. Ribosomal RNA — mass, initiation events, active ribosomes
+    # ------------------------------------------------------------------
+    rrna_cols = [
+        "listeners__mass__rRna_mass",
+        "listeners__ribosome_data__rRNA5S_initiated",
+        "listeners__ribosome_data__rRNA16S_initiated",
+        "listeners__ribosome_data__rRNA23S_initiated",
+        "listeners__ribosome_data__total_rRNA_initiated",
+        "listeners__unique_molecule_counts__active_ribosome",
+        "time",
+    ]
+    rrna_df = _safe_read(history_sql, rrna_cols, conn)
+
+    if not rrna_df.is_empty() and "listeners__mass__rRna_mass" in rrna_df.columns:
+        t = ((rrna_df["time"] - rrna_df["time"].min()) / 60).to_list()
+
+        # --- Plot 1: rRNA mass over time ---
+        rrna_mass_df = pl.DataFrame({
+            "Time (min)": t,
+            "rRNA mass (fg)": rrna_df["listeners__mass__rRna_mass"].to_list(),
+        })
+        chart_mass = (
+            alt.Chart(rrna_mass_df)
+            .mark_line(color="#1B5E20")
+            .encode(
+                x=alt.X("Time (min):Q"),
+                y=alt.Y("rRNA mass (fg):Q", title="rRNA mass (fg)"),
+            )
+            .properties(
+                title="Total rRNA Mass Over Time",
+                width=600, height=250,
+            )
+        )
+        chart_mass.save(os.path.join(outdir, "rrna_mass.html"))
+
+        # --- Plot 2: rRNA initiation events (5S, 16S, 23S) ---
+        if "listeners__ribosome_data__rRNA5S_initiated" in rrna_df.columns:
+            init_df = pl.DataFrame({
+                "Time (min)": t * 3,
+                "Initiations": (
+                    rrna_df["listeners__ribosome_data__rRNA5S_initiated"].to_list()
+                    + rrna_df["listeners__ribosome_data__rRNA16S_initiated"].to_list()
+                    + rrna_df["listeners__ribosome_data__rRNA23S_initiated"].to_list()
+                ),
+                "rRNA type": (
+                    ["5S rRNA"] * len(t)
+                    + ["16S rRNA"] * len(t)
+                    + ["23S rRNA"] * len(t)
+                ),
+            })
+            chart_init = (
+                alt.Chart(init_df)
+                .mark_line()
+                .encode(
+                    x=alt.X("Time (min):Q"),
+                    y=alt.Y("Initiations:Q", title="RNAP initiation events"),
+                    color=alt.Color(
+                        "rRNA type:N",
+                        scale=alt.Scale(
+                            domain=["5S rRNA", "16S rRNA", "23S rRNA"],
+                            range=["#43A047", "#1565C0", "#E53935"],
+                        ),
+                    ),
+                )
+                .properties(
+                    title="rRNA Transcription Initiation Events per Timestep",
+                    width=600, height=300,
+                )
+            )
+            chart_init.save(os.path.join(outdir, "rrna_initiations.html"))
+
+        # --- Plot 3: Active ribosomes over time ---
+        if "listeners__unique_molecule_counts__active_ribosome" in rrna_df.columns:
+            ribo_df = pl.DataFrame({
+                "Time (min)": t,
+                "Active ribosomes": rrna_df[
+                    "listeners__unique_molecule_counts__active_ribosome"
+                ].to_list(),
+            })
+            chart_ribo = (
+                alt.Chart(ribo_df)
+                .mark_line(color="#6A1B9A")
+                .encode(
+                    x=alt.X("Time (min):Q"),
+                    y=alt.Y("Active ribosomes:Q"),
+                )
+                .properties(
+                    title="Active Ribosome Count Over Time",
+                    width=600, height=250,
+                )
+            )
+            chart_ribo.save(os.path.join(outdir, "active_ribosomes.html"))
     # ------------------------------------------------------------------
     if sim_data_path and rnap_idx is not None and not bulk_df.is_empty():
         pool_time = ((bulk_df["time"] - bulk_df["time"].min()) / 60).to_list()
@@ -291,3 +419,116 @@ def plot(
             )
         )
         chart_pool.save(os.path.join(outdir, "inactive_rnap_pool.html"))
+
+
+    # ------------------------------------------------------------------
+    # 7. RpoS and RpoD molecule counts over time
+    # ------------------------------------------------------------------
+    if sim_data_path and not bulk_df.is_empty():
+        rpos_idx2 = _bulk_idx("RPOS-MONOMER[c]")
+        rpod_idx2 = _bulk_idx("RPOD-MONOMER[c]")
+        if rpos_idx2 is not None and rpod_idx2 is not None:
+            sigma_time = ((bulk_df["time"] - bulk_df["time"].min()) / 60).to_list()
+            rpos_counts = [float(row[rpos_idx2]) for row in bulk_df["bulk"].to_list()]
+            rpod_counts = [float(row[rpod_idx2]) for row in bulk_df["bulk"].to_list()]
+
+            sigma_counts_df = pl.DataFrame({
+                "Time (min)": sigma_time * 2,
+                "Molecules": rpos_counts + rpod_counts,
+                "Sigma factor": (
+                    ["RpoS (σ38)"] * len(sigma_time)
+                    + ["RpoD (σ70)"] * len(sigma_time)
+                ),
+            })
+            chart_counts = (
+                alt.Chart(sigma_counts_df)
+                .mark_line()
+                .encode(
+                    x=alt.X("Time (min):Q"),
+                    y=alt.Y("Molecules:Q", title="Sigma factor molecules"),
+                    color=alt.Color(
+                        "Sigma factor:N",
+                        scale=alt.Scale(
+                            domain=["RpoD (σ70)", "RpoS (σ38)"],
+                            range=["#1565C0", "#B71C1C"],
+                        ),
+                    ),
+                )
+                .properties(
+                    title="RpoD and RpoS Molecule Counts Over Time",
+                    width=600, height=300,
+                )
+            )
+            chart_counts.save(os.path.join(outdir, "sigma_molecule_counts.html"))
+            sigma_counts_df.write_csv(os.path.join(outdir, "sigma_molecule_counts.csv"))
+
+    # ------------------------------------------------------------------
+    # 8. Combined summary panel: ppGpp + RpoS counts + sigma fractions
+    # ------------------------------------------------------------------
+    if sim_data_path and not bulk_df.is_empty():
+        try:
+            ppgpp_idx2 = _bulk_idx("GUANOSINE-5DP-3DP[c]")
+            rpos_idx3  = _bulk_idx("RPOS-MONOMER[c]")
+            t2 = ((bulk_df["time"] - bulk_df["time"].min()) / 60).to_list()
+            ppgpp_uM2 = [
+                float(row[ppgpp_idx2]) / (6.022e23 * 1.32e-15) * 1e6
+                for row in bulk_df["bulk"].to_list()
+            ]
+            rpos_c = [float(row[rpos_idx3]) for row in bulk_df["bulk"].to_list()]
+
+            panel_ppgpp = (
+                alt.Chart(pl.DataFrame({"Time (min)": t2, "ppGpp (µM)": ppgpp_uM2}))
+                .mark_line(color="#E65100")
+                .encode(x="Time (min):Q", y=alt.Y("ppGpp (µM):Q"))
+                .properties(title="ppGpp concentration (µM)", width=550, height=150)
+            )
+            panel_rpos = (
+                alt.Chart(pl.DataFrame({"Time (min)": t2, "RpoS (molecules)": rpos_c}))
+                .mark_line(color="#B71C1C")
+                .encode(x="Time (min):Q", y=alt.Y("RpoS (molecules):Q"))
+                .properties(title="RpoS molecule count", width=550, height=150)
+            )
+
+            # Recompute sigma fractions for panel
+            N_A, V = 6.022e23, 1.32e-15
+            K70 = 1.0 * 1e-9 * N_A * V
+            KS  = 20.0 * 1e-9 * N_A * V
+            f70_list, fS_list = [], []
+            for row in bulk_df["bulk"].to_list():
+                E   = float(row[rnap_idx]) if rnap_idx is not None else 4244.0
+                s70 = float(row[rpod_idx])
+                sS  = float(row[rpos_idx])
+                fr  = sigma_holoenzyme_fractions(E, s70, sS, K70, KS)
+                f70_list.append(fr[0])
+                fS_list.append(fr[1])
+
+            frac_df = pl.DataFrame({
+                "Time (min)": t2 * 2,
+                "Fraction": f70_list + fS_list,
+                "Sigma factor": (
+                    ["RpoD (σ70)"] * len(t2) + ["RpoS (σ38)"] * len(t2)
+                ),
+            })
+            panel_fracs = (
+                alt.Chart(frac_df)
+                .mark_line()
+                .encode(
+                    x="Time (min):Q",
+                    y=alt.Y("Fraction:Q", scale=alt.Scale(domain=[0, 1])),
+                    color=alt.Color(
+                        "Sigma factor:N",
+                        scale=alt.Scale(
+                            domain=["RpoD (σ70)", "RpoS (σ38)"],
+                            range=["#1565C0", "#B71C1C"],
+                        ),
+                    ),
+                )
+                .properties(title="Holoenzyme fractions", width=550, height=150)
+            )
+
+            combined = alt.vconcat(panel_ppgpp, panel_rpos, panel_fracs).properties(
+                title="Sustained Stress: ppGpp → RpoS → Sigma Competition"
+            )
+            combined.save(os.path.join(outdir, "stress_summary_panel.html"))
+        except Exception as e:
+            print(f"Warning: could not generate summary panel: {e}")

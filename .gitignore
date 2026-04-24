@@ -64,3 +64,4 @@ trace-*
 .venv/
 ./scripts
 
+.claude
