@@ -1,0 +1,35 @@
+{
+  "experiment_id": "nutrient_starvation",
+  "suffix_time": false,
+  "description": "Carbon starvation: fixed nutrient availability = 0 (complete glucose depletion). Triggers full stringent response: ppGpp accumulates to ~300 uM, RpoS stabilised, rRNA synthesis drops, growth arrests.",
+  "sim_data_path": null,
+  "parca_options": { "cpus": 4 },
+  "emitter": "parquet",
+  "emitter_arg": { "out_dir": "out" },
+  "generations": 1,
+  "n_init_sims": 1,
+  "single_daughters": true,
+  "fail_at_max_duration": true,
+  "add_processes": ["ecoli-nutrient-limitation"],
+  "process_configs": {
+    "ecoli-nutrient-limitation": {
+      "carbon_starvation": true,
+      "fixed_nutrient_availability": 0.0,
+      "kcat_RelA": 15.0,
+      "KD_RelA_fraction": 0.1,
+      "kcat_SpoT": 0.5,
+      "Km_SpoT_uM": 50.0,
+      "k_deg_RpoS_max": 0.006,
+      "K_ppGpp_RpoS_uM": 100.0,
+      "k_synth_RpoS": 2.0
+    }
+  },
+  "topology": {
+    "ecoli-nutrient-limitation": {
+      "bulk": ["bulk"],
+      "bulk_total": ["bulk"],
+      "listeners": ["listeners"],
+      "timestep": ["timestep"]
+    }
+  }
+}

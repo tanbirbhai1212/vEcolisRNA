@@ -65,6 +65,7 @@ from ecoli.processes.sigma_competition_process import SigmaFactorCompetition
 from ecoli.processes.mauri_klumpp_transcript_initiation import MauriKlumppTranscriptInitiation
 from ecoli.processes.sigma_factor_transcript_initiation import SigmaFactorTranscriptInitiation
 from ecoli.processes.oxidative_stress import OxidativeStress
+from ecoli.processes.nutrient_limitation import NutrientLimitation
 from ecoli.processes.ppgpp_sustained_stress import PpGppSustainedStress
 from ecoli.processes.transcript_initiation_osmotic_stress import (
     TranscriptInitiationOsmoticStress,
@@ -120,6 +121,7 @@ process_registry.register(SigmaFactorCompetition.name, SigmaFactorCompetition)
 process_registry.register(MauriKlumppTranscriptInitiation.name, MauriKlumppTranscriptInitiation)
 process_registry.register(SigmaFactorTranscriptInitiation.name, SigmaFactorTranscriptInitiation)
 process_registry.register(OxidativeStress.name, OxidativeStress)
+process_registry.register(NutrientLimitation.name, NutrientLimitation)
 process_registry.register(PpGppSustainedStress.name, PpGppSustainedStress)
 process_registry.register(TranscriptInitiationOsmoticStress.name, TranscriptInitiationOsmoticStress)
 process_registry.register(OsmoticStressController.name, OsmoticStressController)
