@@ -204,7 +204,13 @@ class SigmaFactorTranscriptInitiation(TranscriptInitiation):
         # ppGpp sensitivity per sigma (only σ70 is sensitive)
         sigma_ppgpp_sensitivity=np.array([s[2] for s in SIGMA_FACTORS]),
         # Sequestration fractions (fraction of each sigma that is free)
-        sigma_free_fractions=np.array([1.0, 0.3, 0.02, 0.10, 0.80]),
+        # Calibrated to reproduce Grigorova et al. 2006: f_σ70≈0.85 in exponential
+        # σ70: 1.0 (no sequestration)
+        # σ38: 0.02 (98% degraded by ClpXP in exponential, Zgurskaya et al. 1997)
+        # σ32: 0.01 (99% sequestered by DnaK/DnaJ/GrpE, Guisbert et al. 2004)
+        # σ24: 0.05 (95% sequestered by RseA, Ades et al. 1999)
+        # σ54: 0.02 (requires EBP activator, Cannon et al. 1999)
+        sigma_free_fractions=np.array([1.0, 0.02, 0.01, 0.05, 0.02]),
         # Per-TU sigma weights (n_TUs × N_sigma) — built by sim_data
         promoter_sigma_weights=np.array([]),
     )
@@ -217,7 +223,7 @@ class SigmaFactorTranscriptInitiation(TranscriptInitiation):
         self._ppgpp_sens = np.asarray(self.parameters["sigma_ppgpp_sensitivity"], dtype=float)
         self._free_fracs = np.asarray(
             self.parameters.get("sigma_free_fractions",
-                                 np.array([1.0, 0.3, 0.02, 0.10, 0.05])),
+                                 np.array([1.0, 0.02, 0.01, 0.05, 0.02])),
             dtype=float,
         )
 

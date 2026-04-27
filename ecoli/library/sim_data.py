@@ -853,7 +853,7 @@ class LoadSimData:
             # σ24: 0.10 (sequestered by RseA, Ades et al. 1999)
             # σ54: 0.05 (requires enhancer-binding proteins for activation,
             #            Cannon et al. 1999; effective competition is low)
-            "sigma_free_fractions": np.array([1.0, 0.3, 0.02, 0.10, 0.05]),
+            "sigma_free_fractions": np.array([1.0, 0.02, 0.01, 0.05, 0.02]),
             "sigma_ppgpp_sensitivity": np.array([0.005, 0.0, 0.0, 0.0, 0.0]),
         })
         return base_cfg
